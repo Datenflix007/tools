@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Digitale Lernkarten im Browser: Kartensets als ZIP importieren, mit Quellenbelegen, Bildern und verschiedenen Frageformaten lernen.">
+  <meta name="theme-color" content="#0b0d10">
+  <link rel="icon" type="image/png" href="https://datenflix007.github.io/media/favicon.png">
+  <title>Lernkarten · Datenflix007</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="https://datenflix007.github.io/shared/site-shell.css?v=20261005-i18n">
+  <script src="https://datenflix007.github.io/shared/site-header.js?v=20261005-i18n" defer></script>
+  <script src="vendor/jszip.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="lk-wrap" id="app" aria-live="polite">
+    <noscript><p class="lk-muted">Diese Seite benötigt JavaScript.</p></noscript>
+  </main>
+
+  <input type="file" id="fileInput" accept=".zip,.json,application/zip,application/json" hidden>
+  <div class="lk-dropzone" id="dropzone" hidden><div>ZIP-Datei hier ablegen</div></div>
+  <div class="lk-lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Bildansicht">
+    <button class="lk-btn lk-btn--ghost lk-lightbox__close" type="button" data-action="close-lightbox" aria-label="Schließen">✕</button>
+    <img alt="">
+  </div>
+  <div class="lk-toast" id="toast" role="status" hidden></div>
+
+  <footer class="lk-footer"><div class="lk-wrap">Datenflix007 · Lernkarten – alles bleibt lokal in deinem Browser · <a href="#/format">ZIP-Format</a></div></footer>
+</body>
+</html>
