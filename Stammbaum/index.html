@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Ahnenforschung im Browser: eigene Stammbaum-Datei öffnen, Vorfahren, Fotos, Quellen und offene Fragen ergänzen, wieder speichern. Ohne Konto, mit GEDCOM-Import und -Export.">
+  <meta name="theme-color" content="#0b0d10">
+  <link rel="icon" type="image/png" href="https://datenflix007.github.io/media/favicon.png">
+  <title>Ahnenforschung · Datenflix007</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="https://datenflix007.github.io/shared/site-shell.css?v=20261005-i18n">
+  <script src="https://datenflix007.github.io/shared/site-header.js?v=20261005-i18n" defer></script>
+  <script src="vendor/sql-wasm.js" defer></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <main id="app"><noscript><p class="sb-hinweis">Diese Seite benötigt JavaScript.</p></noscript></main>
+  <input type="file" id="dateiwahl" accept=".sqlite,.sqlite3,.db,.ged,.gedcom" aria-label="Stammbaum-Datei auswählen" hidden>
+  <input type="file" id="anhangwahl" accept="image/*,.pdf,.doc,.docx,.odt,.txt,.rtf,.tif,.tiff,.mp3,.m4a,.wav,.xml" aria-label="Bilder oder Dokumente auswählen" multiple hidden>
+  <div class="sb-ablage" id="ablage" hidden>Datei loslassen, um sie zu öffnen</div>
+  <dialog class="sb-dialog" id="dialog" aria-labelledby="dialogTitel"></dialog>
+  <div class="sb-meldung" id="meldung" role="status" hidden></div>
+</body>
+</html>

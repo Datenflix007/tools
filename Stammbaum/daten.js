@@ -1,0 +1,404 @@
+/*
+ * Datenschicht: Ein Stammbaum ist genau eine SQLite-Datei.
+ * Das Schema ist in FORMAT.md beschrieben. SQLite läuft über sql.js im Browser.
+ */
+
+const APP_ID = 0x53544d42; // "STMB"
+export const SCHEMA_VERSION = 2;
+
+/* Seit Version 2: Medien, Art der Trennung, Hinweise und Ergebnisse zu Fragen. */
+const NEU_IN_2 = `
+ALTER TABLE partnerschaft ADD COLUMN ende_art TEXT NOT NULL DEFAULT '';
+ALTER TABLE frage ADD COLUMN hinweis TEXT NOT NULL DEFAULT '';
+ALTER TABLE frage ADD COLUMN ergebnis TEXT NOT NULL DEFAULT '';
+CREATE TABLE medium (
+  id INTEGER PRIMARY KEY,
+  quelle_id INTEGER REFERENCES quelle(id) ON DELETE SET NULL,
+  titel TEXT NOT NULL DEFAULT '', datum TEXT NOT NULL DEFAULT '', beschreibung TEXT NOT NULL DEFAULT '',
+  dateiname TEXT NOT NULL, typ TEXT NOT NULL DEFAULT '', daten BLOB NOT NULL, vorschau BLOB
+);
+CREATE TABLE medium_person (
+  medium_id INTEGER NOT NULL REFERENCES medium(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  portraet INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (medium_id, person_id)
+);
+CREATE INDEX medium_person_idx ON medium_person(person_id);
+`;
+
+const SCHEMA = `
+CREATE TABLE info (schluessel TEXT PRIMARY KEY, wert TEXT);
+CREATE TABLE person (
+  id INTEGER PRIMARY KEY,
+  vorname TEXT NOT NULL DEFAULT '', nachname TEXT NOT NULL DEFAULT '', ehename TEXT NOT NULL DEFAULT '',
+  geschlecht TEXT NOT NULL DEFAULT '' CHECK (geschlecht IN ('', 'm', 'w', 'd')),
+  geburt_datum TEXT NOT NULL DEFAULT '', geburt_ort TEXT NOT NULL DEFAULT '',
+  taufe_datum TEXT NOT NULL DEFAULT '', taufe_ort TEXT NOT NULL DEFAULT '',
+  tod_datum TEXT NOT NULL DEFAULT '', tod_ort TEXT NOT NULL DEFAULT '',
+  begraebnis_datum TEXT NOT NULL DEFAULT '', begraebnis_ort TEXT NOT NULL DEFAULT '',
+  verstorben INTEGER NOT NULL DEFAULT 0,
+  beruf TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE elternschaft (
+  kind_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  elternteil_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  art TEXT NOT NULL DEFAULT 'leiblich',
+  PRIMARY KEY (kind_id, elternteil_id), CHECK (kind_id <> elternteil_id)
+);
+CREATE TABLE partnerschaft (
+  id INTEGER PRIMARY KEY,
+  person_a INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  person_b INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  art TEXT NOT NULL DEFAULT 'Ehe',
+  datum TEXT NOT NULL DEFAULT '', ort TEXT NOT NULL DEFAULT '', ende_datum TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE quelle (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  bezug TEXT NOT NULL DEFAULT '', titel TEXT NOT NULL DEFAULT '', fundstelle TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '', wortlaut TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE frage (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, erledigt INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX eltern_idx ON elternschaft(elternteil_id);
+CREATE INDEX quelle_idx ON quelle(person_id);
+CREATE INDEX frage_idx ON frage(person_id);
+${NEU_IN_2}
+PRAGMA application_id = ${APP_ID};
+PRAGMA user_version = ${SCHEMA_VERSION};
+`;
+
+export const FELDER = {
+  person: ["vorname", "nachname", "ehename", "geschlecht", "geburt_datum", "geburt_ort", "taufe_datum", "taufe_ort", "tod_datum", "tod_ort", "begraebnis_datum", "begraebnis_ort", "verstorben", "beruf", "notiz"],
+  partnerschaft: ["art", "datum", "ort", "ende_datum", "ende_art"],
+  quelle: ["bezug", "titel", "fundstelle", "url", "wortlaut"],
+  frage: ["text", "erledigt", "hinweis", "ergebnis"],
+  medium: ["quelle_id", "titel", "datum", "beschreibung", "dateiname", "typ", "daten", "vorschau"]
+};
+
+/** Erste Jahreszahl aus einer frei formulierten Datumsangabe ("um 1780", "12.03.1784"). */
+export function jahr(text) {
+  const treffer = String(text || "").match(/(?<!\d)(\d{4})(?!\d)/) || String(text || "").match(/(?<!\d)(\d{3})(?!\d)/);
+  return treffer ? Number(treffer[1]) : null;
+}
+
+/** Frühestes und spätestes mögliches Jahr, damit „nach 1935“ nicht wie „1935“ behandelt wird. */
+export function zeitraum(text) {
+  const t = String(text || "").trim().toLowerCase();
+  const j = jahr(t);
+  if (j === null) return null;
+  if (t.startsWith("vor ")) return [-Infinity, j];
+  if (t.startsWith("nach ")) return [j, Infinity];
+  if (/^(um|ca|circa|etwa|ungefähr|geschätzt|errechnet)\b/.test(t)) return [j - 5, j + 5];
+  const jahre = (t.match(/(?<!\d)\d{4}(?!\d)/g) || [j]).map(Number);
+  return [Math.min(...jahre), Math.max(...jahre)];
+}
+
+export class Stammbaum {
+  constructor(SQL, bytes) {
+    this.SQL = SQL;
+    this.db = bytes ? new SQL.Database(bytes) : new SQL.Database();
+    try {
+      if (bytes) this.pruefen();
+      else this.db.exec(SCHEMA);
+      this.db.run("PRAGMA foreign_keys = ON");
+      this.laden();
+    } catch (fehler) {
+      this.db.close();
+      throw fehler;
+    }
+  }
+
+  pruefen() {
+    let tabellen;
+    try {
+      tabellen = this.q("SELECT name FROM sqlite_master WHERE type = 'table'").map((z) => z.name);
+    } catch {
+      throw new Error("Die Datei ist keine lesbare SQLite-Datenbank oder sie ist beschädigt.");
+    }
+    if (!["person", "elternschaft", "partnerschaft", "quelle", "frage", "info"].every((t) => tabellen.includes(t))) {
+      throw new Error("Das ist zwar eine SQLite-Datenbank, aber kein Stammbaum aus diesem Werkzeug.");
+    }
+    if (this.q("PRAGMA user_version")[0].user_version > SCHEMA_VERSION) {
+      throw new Error("Die Datei stammt aus einer neueren Version dieses Werkzeugs. Lade die Seite neu und versuche es noch einmal.");
+    }
+    if (this.q("PRAGMA quick_check")[0].quick_check !== "ok") {
+      throw new Error("Die Datenbankdatei ist beschädigt. Öffne am besten eine ältere Sicherungskopie.");
+    }
+    if (this.q("PRAGMA user_version")[0].user_version < 2) {
+      this.db.exec(`BEGIN; ${NEU_IN_2}
+        UPDATE partnerschaft SET ende_art = CASE art WHEN 'Ehe' THEN 'geschieden' ELSE 'getrennt' END WHERE ende_datum <> '';
+        PRAGMA user_version = 2; COMMIT;`);
+      this.umgestellt = true;
+    }
+  }
+
+  q(sql, werte = []) {
+    const abfrage = this.db.prepare(sql);
+    try {
+      abfrage.bind(werte);
+      const zeilen = [];
+      while (abfrage.step()) zeilen.push(abfrage.getAsObject());
+      return zeilen;
+    } finally {
+      abfrage.free();
+    }
+  }
+
+  /** Baut den Zwischenspeicher für Verwandtschaft und Suche neu auf. */
+  laden() {
+    this.personen = new Map(this.q("SELECT * FROM person ORDER BY id").map((p) => [p.id, p]));
+    this.elternVon = new Map();
+    this.kinderVon = new Map();
+    const ablegen = (karte, schluessel, wert) => {
+      if (!karte.has(schluessel)) karte.set(schluessel, []);
+      karte.get(schluessel).push(wert);
+    };
+    for (const e of this.q("SELECT * FROM elternschaft ORDER BY rowid")) {
+      if (!this.personen.has(e.kind_id) || !this.personen.has(e.elternteil_id)) continue;
+      ablegen(this.elternVon, e.kind_id, { id: e.elternteil_id, art: e.art });
+      ablegen(this.kinderVon, e.elternteil_id, { id: e.kind_id, art: e.art });
+    }
+    for (const liste of this.kinderVon.values()) liste.sort((a, b) => (this.geburtsjahr(a.id) ?? 9999) - (this.geburtsjahr(b.id) ?? 9999));
+    this.partnerVon = new Map();
+    for (const p of this.q("SELECT * FROM partnerschaft ORDER BY id")) {
+      p.beginn = jahr(p.datum);
+      if (!this.personen.has(p.person_a) || !this.personen.has(p.person_b)) continue;
+      ablegen(this.partnerVon, p.person_a, { ...p, partner: p.person_b });
+      ablegen(this.partnerVon, p.person_b, { ...p, partner: p.person_a });
+    }
+    for (const liste of this.partnerVon.values()) liste.sort((a, b) => (a.beginn ?? 9999) - (b.beginn ?? 9999) || a.id - b.id);
+    this.medien = new Map(this.q("SELECT id, quelle_id, titel, datum, beschreibung, dateiname, typ, LENGTH(daten) AS groesse, vorschau IS NOT NULL AS hat_vorschau FROM medium ORDER BY id").map((m) => [m.id, { ...m, personen: [] }]));
+    this.medienVon = new Map();
+    this.portraetVon = new Map();
+    for (const v of this.q("SELECT * FROM medium_person ORDER BY rowid")) {
+      if (!this.medien.has(v.medium_id) || !this.personen.has(v.person_id)) continue;
+      this.medien.get(v.medium_id).personen.push(v.person_id);
+      ablegen(this.medienVon, v.person_id, v.medium_id);
+      if (v.portraet) this.portraetVon.set(v.person_id, v.medium_id);
+    }
+    this.quellenzahl = new Map(this.q("SELECT person_id, COUNT(*) AS n FROM quelle GROUP BY person_id").map((z) => [z.person_id, z.n]));
+  }
+
+  geburtsjahr(id) {
+    const p = this.personen.get(id);
+    return p ? jahr(p.geburt_datum) ?? jahr(p.taufe_datum) : null;
+  }
+
+  todesjahr(id) {
+    const p = this.personen.get(id);
+    return p ? jahr(p.tod_datum) ?? jahr(p.begraebnis_datum) : null;
+  }
+
+  /**
+   * Familien einer Person: je Partnerschaft ein Eintrag mit den gemeinsamen Kindern,
+   * danach Kinder mit Partnern ohne eingetragene Beziehung und mit unbekanntem Elternteil.
+   */
+  familien(id) {
+    const familien = (this.partnerVon.get(id) || []).map((ehe) => ({ ehe, partner: ehe.partner, kinder: [] }));
+    for (const k of this.kinderVon.get(id) || []) {
+      const anderer = (this.elternVon.get(k.id) || []).find((e) => e.id !== id)?.id ?? null;
+      const passend = familien.filter((f) => f.partner === anderer);
+      const geboren = this.geburtsjahr(k.id);
+      // Hat dasselbe Paar zweimal geheiratet, entscheidet das Geburtsjahr.
+      let familie = passend.findLast((f) => geboren !== null && f.ehe?.beginn && f.ehe.beginn <= geboren) || passend[0];
+      if (!familie) familien.push(familie = { ehe: null, partner: anderer, kinder: [] });
+      familie.kinder.push(k);
+    }
+    return familien;
+  }
+
+  /** [Vater-Platz, Mutter-Platz]. Fehlt das Geschlecht, wird der freie Platz genutzt. */
+  elternplaetze(id) {
+    const eltern = (this.elternVon.get(id) || []).map((e) => e.id);
+    const plaetze = [null, null];
+    const rest = [];
+    for (const e of eltern) {
+      const platz = { m: 0, w: 1 }[this.personen.get(e).geschlecht];
+      if (platz !== undefined && plaetze[platz] === null) plaetze[platz] = e;
+      else rest.push(e);
+    }
+    for (const e of rest) {
+      const frei = plaetze.indexOf(null);
+      if (frei >= 0) plaetze[frei] = e;
+    }
+    return plaetze;
+  }
+
+  geschwister(id) {
+    const ids = new Set();
+    for (const e of this.elternVon.get(id) || []) for (const k of this.kinderVon.get(e.id) || []) if (k.id !== id) ids.add(k.id);
+    return [...ids];
+  }
+
+  istVorfahre(vorfahr, person) {
+    const gesehen = new Set();
+    const offen = [person];
+    while (offen.length) {
+      const aktuell = offen.pop();
+      if (aktuell === vorfahr) return true;
+      if (gesehen.has(aktuell)) continue;
+      gesehen.add(aktuell);
+      for (const e of this.elternVon.get(aktuell) || []) offen.push(e.id);
+    }
+    return false;
+  }
+
+  info(schluessel) {
+    return this.q("SELECT wert FROM info WHERE schluessel = ?", [schluessel])[0]?.wert ?? null;
+  }
+
+  setInfo(schluessel, wert) {
+    this.db.run("INSERT OR REPLACE INTO info VALUES (?, ?)", [schluessel, String(wert)]);
+  }
+
+  einfuegen(tabelle, werte) {
+    const spalten = Object.keys(werte);
+    const erlaubt = [...FELDER[tabelle], "person_id", "person_a", "person_b"];
+    if (!spalten.every((s) => erlaubt.includes(s))) throw new Error("Unbekanntes Feld");
+    this.db.run(`INSERT INTO ${tabelle} (${spalten.join(", ")}) VALUES (${spalten.map(() => "?").join(", ")})`, Object.values(werte));
+    return this.q("SELECT last_insert_rowid() AS id")[0].id;
+  }
+
+  setzen(tabelle, id, feld, wert) {
+    if (!FELDER[tabelle]?.includes(feld)) throw new Error("Unbekanntes Feld");
+    this.db.run(`UPDATE ${tabelle} SET ${feld} = ? WHERE id = ?`, [wert, id]);
+  }
+
+  loeschen(tabelle, id) {
+    if (!FELDER[tabelle]) throw new Error("Unbekannte Tabelle");
+    this.db.run(`DELETE FROM ${tabelle} WHERE id = ?`, [id]);
+    if (tabelle === "person") this.medienAufraeumen();
+    if (tabelle === "medium") this.lueckenhaft = true;
+  }
+
+  elternteilVerbinden(kind, elternteil, art = "leiblich") {
+    if (kind === elternteil) throw new Error("Eine Person kann nicht ihr eigener Elternteil sein.");
+    const vorhanden = this.elternVon.get(kind) || [];
+    if (vorhanden.some((e) => e.id === elternteil)) throw new Error("Diese beiden sind bereits als Elternteil und Kind verbunden.");
+    if (vorhanden.length >= 2) throw new Error("Hier sind schon zwei Elternteile eingetragen. Löse zuerst eine Verbindung.");
+    if (this.istVorfahre(kind, elternteil)) throw new Error("Das ergäbe einen Kreis: Das Kind ist selbst ein Vorfahre dieses Elternteils.");
+    this.db.run("INSERT INTO elternschaft VALUES (?, ?, ?)", [kind, elternteil, art]);
+    this.laden();
+  }
+
+  elternteilLoesen(kind, elternteil) {
+    this.db.run("DELETE FROM elternschaft WHERE kind_id = ? AND elternteil_id = ?", [kind, elternteil]);
+  }
+
+  /** Lebt die Person möglicherweise noch? Im Zweifel ja, damit beim Export nichts durchrutscht. */
+  moeglicherweiseLebend(id) {
+    const p = this.personen.get(id);
+    if (p.verstorben || p.tod_datum || p.tod_ort || p.begraebnis_datum || p.begraebnis_ort) return false;
+    const heute = new Date().getFullYear();
+    const geboren = zeitraum(p.geburt_datum) ?? zeitraum(p.taufe_datum);
+    if (geboren) return heute - geboren[1] <= 110;
+    const gesehen = new Set([id]);
+    let ebene = [id];
+    for (let abstand = 1; ebene.length; abstand++) {
+      ebene = ebene.flatMap((e) => (this.kinderVon.get(e) || []).map((k) => k.id)).filter((k) => !gesehen.has(k) && gesehen.add(k));
+      if (ebene.some((k) => this.geburtsjahr(k) !== null && heute - this.geburtsjahr(k) + abstand * 15 > 110)) return false;
+    }
+    return true;
+  }
+
+  /** Sichere Widersprüche in den Lebensdaten, jahresgenau und mit Spielraum bei „um“, „vor“ und „nach“. */
+  auffaelligkeiten(id) {
+    const hinweise = [];
+    const spanne = (p) => ({ g: zeitraum(p.geburt_datum) ?? zeitraum(p.taufe_datum), t: zeitraum(p.tod_datum) ?? zeitraum(p.begraebnis_datum) });
+    const kind = spanne(this.personen.get(id));
+    if (kind.g && kind.t) {
+      if (kind.t[1] < kind.g[0]) hinweise.push("Der Tod liegt vor der Geburt.");
+      else if (kind.t[0] - kind.g[1] > 110) hinweise.push(`Ein Alter von mindestens ${kind.t[0] - kind.g[1]} Jahren ist ungewöhnlich hoch.`);
+    }
+    for (const e of this.elternVon.get(id) || []) {
+      if (e.art !== "leiblich" || !kind.g) continue;
+      const elternteil = this.personen.get(e.id);
+      const { g, t } = spanne(elternteil);
+      const name = [elternteil.vorname, elternteil.nachname].join(" ").trim() || "Ein Elternteil";
+      if (g) {
+        const hoechstens = kind.g[1] - g[0];
+        const mindestens = kind.g[0] - g[1];
+        if (hoechstens < 0) hinweise.push(`${name} wurde erst nach diesem Kind geboren.`);
+        else if (hoechstens < 13) hinweise.push(`${name} wäre bei der Geburt höchstens ${hoechstens} Jahre alt gewesen.`);
+        else if (elternteil.geschlecht === "w" && mindestens > 52) hinweise.push(`${name} wäre bei der Geburt mindestens ${mindestens} Jahre alt gewesen.`);
+      }
+      // Ein Vater kann vor der Geburt gestorben sein, eine Mutter nicht.
+      if (t && kind.g[0] > t[1] + (elternteil.geschlecht === "w" ? 0 : 1)) hinweise.push(`${name} war bei der Geburt schon tot.`);
+    }
+    const ehen = (this.partnerVon.get(id) || []).filter((e) => e.art === "Ehe");
+    const anderer = (e) => [this.personen.get(e.partner).vorname, this.personen.get(e.partner).nachname].join(" ").trim() || "unbekannt";
+    for (const e of ehen) {
+      const beginn = zeitraum(e.datum);
+      if (!beginn) continue;
+      if (kind.t && beginn[0] > kind.t[1]) hinweise.push(`Die Heirat mit ${anderer(e)} liegt nach dem Tod.`);
+      if (kind.g && beginn[1] - kind.g[0] < 14) hinweise.push(`Bei der Heirat mit ${anderer(e)} ergäbe sich ein Alter von höchstens ${Math.max(0, beginn[1] - kind.g[0])} Jahren.`);
+      const ende = zeitraum(e.ende_datum) ?? spanne(this.personen.get(e.partner)).t;
+      for (const f of ehen) {
+        const naechste = zeitraum(f.datum);
+        if (f === e || !ende || !naechste || naechste[0] < beginn[0]) continue;
+        if (naechste[1] < ende[0]) hinweise.push(`Die Ehe mit ${anderer(f)} beginnt, bevor die mit ${anderer(e)} endet.`);
+      }
+    }
+    return hinweise;
+  }
+
+  /* ---------- Medien ---------- */
+
+  mediumAnlegen(person, werte) {
+    const id = this.einfuegen("medium", werte);
+    this.mediumVerknuepfen(id, person);
+    return id;
+  }
+
+  mediumVerknuepfen(medium, person) {
+    this.db.run("INSERT OR IGNORE INTO medium_person (medium_id, person_id) VALUES (?, ?)", [medium, person]);
+  }
+
+  /** Löst die Zuordnung; ein Medium ohne Person wird gelöscht, damit nichts Unsichtbares in der Datei bleibt. */
+  mediumLoesen(medium, person) {
+    this.db.run("DELETE FROM medium_person WHERE medium_id = ? AND person_id = ?", [medium, person]);
+    this.medienAufraeumen();
+  }
+
+  medienAufraeumen() {
+    this.lueckenhaft = true;
+    this.db.run("DELETE FROM medium WHERE id NOT IN (SELECT medium_id FROM medium_person)");
+  }
+
+  portraetSetzen(person, medium) {
+    this.db.run("UPDATE medium_person SET portraet = (medium_id = ?) WHERE person_id = ?", [medium ?? -1, person]);
+  }
+
+  mediumBytes(id, spalte = "daten") {
+    return this.q(`SELECT ${spalte === "vorschau" ? "vorschau" : "daten"} AS b FROM medium WHERE id = ?`, [id])[0]?.b ?? null;
+  }
+
+  bytes() {
+    if (this.lueckenhaft) { this.db.run("VACUUM"); this.lueckenhaft = false; } // gelöschte Anhänge freigeben
+    const daten = this.db.export();
+    this.db.run("PRAGMA foreign_keys = ON"); // export() öffnet die Verbindung neu
+    return daten;
+  }
+
+  transaktion(aufgabe) {
+    this.db.run("BEGIN");
+    try {
+      const ergebnis = aufgabe();
+      this.db.run("COMMIT");
+      this.laden();
+      return ergebnis;
+    } catch (fehler) {
+      this.db.run("ROLLBACK");
+      this.laden();
+      throw fehler;
+    }
+  }
+
+  schliessen() {
+    this.db.close();
+  }
+}
