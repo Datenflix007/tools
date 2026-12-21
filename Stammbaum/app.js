@@ -3,7 +3,7 @@ import { gedcomEinlesen, gedcomSchreiben, gedcomText } from "./gedcom.js";
 import { beispielFuellen } from "./beispiel.js";
 import { DARSTELLUNGEN, zeichnen } from "./darstellung.js";
 import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstand } from "./fragen.js";
-import { esc, vollname, lebenszeit, mehrzahl, kuerzen as textKuerzen } from "./text.js";
+import { esc, langname, vollname, lebenszeit, mehrzahl, kuerzen as textKuerzen } from "./text.js";
 
 const $ = (auswahl, wurzel = document) => wurzel.querySelector(auswahl);
 const app = $("#app");
@@ -618,7 +618,7 @@ function zeigePersonen() {
   flaeche.innerHTML = `<div class="sb-liste"><h2>${mehrzahl(alle.length, "Person", "Personen")}</h2>
     <div class="sb-knoepfe"><button class="sb-knopf" data-tun="erste">Person ohne Verbindung anlegen</button></div>
     <table><thead><tr>${Object.entries(spalten).map(([s, text]) => `<th scope="col"${s === z.sortierung ? ' aria-sort="ascending"' : ""}><button data-sortiere="${s}">${text}</button></th>`).join("")}</tr></thead><tbody>
-    ${alle.slice(0, 1000).map((p) => `<tr><td><button class="sb-link" data-person="${p.id}">${esc([p.nachname, p.vorname].filter(Boolean).join(", ") || "Unbekannter Name")}</button></td><td>${esc([p.geburt_datum, p.geburt_ort].filter(Boolean).join(", "))}</td><td>${esc([p.tod_datum, p.tod_ort].filter(Boolean).join(", "))}</td><td>${z.baum.quellenzahl.get(p.id) || 0}</td></tr>`).join("")}
+    ${alle.slice(0, 1000).map((p) => `<tr><td><button class="sb-link" data-person="${p.id}">${esc([p.nachname, p.vorname].filter(Boolean).join(", ") || "Unbekannter Name")}</button>${p.ehename && p.ehename !== p.nachname ? ` <span class="sb-leise">verh. ${esc(p.ehename)}</span>` : ""}</td><td>${esc([p.geburt_datum, p.geburt_ort].filter(Boolean).join(", "))}</td><td>${esc([p.tod_datum, p.tod_ort].filter(Boolean).join(", "))}</td><td>${z.baum.quellenzahl.get(p.id) || 0}</td></tr>`).join("")}
     </tbody></table>${alle.length > 1000 ? "<p>Angezeigt werden die ersten 1000. Alle anderen findest du über die Suche.</p>" : ""}</div>`;
   $(".sb-liste", flaeche).scrollTop = oben;
 }
@@ -712,8 +712,8 @@ const ENDEN = [["", "Kein Ende eingetragen"], ["geschieden", "Geschieden"], ["ge
 
 /** Eine Beziehung mit ihren Kindern. Bei mehreren Ehen wird gezählt. */
 function familienblock(id, f, nummer, ehen) {
-  const kinder = f.kinder.map((k) => `<div class="sb-zeile"><span><button class="sb-link" data-person="${k.id}">${esc(vollname(person(k.id)))}</button> <span class="sb-leise">${esc([z.baum.geburtsjahr(k.id), k.art === "leiblich" ? "" : k.art].filter(Boolean).join(", "))}</span></span><button class="sb-loesen" data-loese="${k.id}-${id}">Verbindung lösen</button></div>`).join("");
-  const name = f.partner ? `<button class="sb-link" data-person="${f.partner}">${esc(vollname(person(f.partner)))}</button>` : "Anderer Elternteil unbekannt";
+  const kinder = f.kinder.map((k) => `<div class="sb-zeile"><span><button class="sb-link" data-person="${k.id}">${esc(langname(person(k.id)))}</button> <span class="sb-leise">${esc([z.baum.geburtsjahr(k.id), k.art === "leiblich" ? "" : k.art].filter(Boolean).join(", "))}</span></span><button class="sb-loesen" data-loese="${k.id}-${id}">Verbindung lösen</button></div>`).join("");
+  const name = f.partner ? `<button class="sb-link" data-person="${f.partner}">${esc(langname(person(f.partner)))}</button>` : "Anderer Elternteil unbekannt";
   const e = f.ehe;
   if (!e) return `<div class="sb-familie"><h4>${f.partner ? "Gemeinsame Kinder, keine Beziehung eingetragen" : "Weitere Kinder"}</h4><div class="sb-zeile"><span>${name}</span>${f.partner ? `<button class="sb-loesen" data-beziehung="${id}-${f.partner}">Beziehung eintragen</button>` : ""}</div>${kinder}</div>`;
   const ende = { geschieden: "Scheidung", getrennt: "Trennung", annulliert: "Annullierung", verwitwet: "Ende" }[e.ende_art];
@@ -734,7 +734,7 @@ function zeigeBlatt() {
   const gleichePerson = blatt.dataset.person === String(p.id);
   const oben = gleichePerson ? blatt.scrollTop : 0;
   blatt.dataset.person = p.id;
-  const link = (id, zusatz = "") => `<button class="sb-link" data-person="${id}">${esc(vollname(person(id)))}</button>${zusatz}`;
+  const link = (id, zusatz = "") => `<button class="sb-link" data-person="${id}">${esc(langname(person(id)))}</button>${zusatz}`;
   const eltern = z.baum.elternVon.get(p.id) || [];
   const familien = z.baum.familien(p.id);
   const medien = z.baum.medienVon.get(p.id) || [];
@@ -748,12 +748,12 @@ function zeigeBlatt() {
   const plaetze = z.baum.elternplaetze(p.id);
 
   blatt.innerHTML = `
-    <div class="sb-blatt__kopf">${bild ? `<button class="sb-portraet" data-medium="${z.baum.portraetVon.get(p.id)}" aria-label="Porträt ansehen"><img src="${bild}" alt="Porträt von ${esc(vollname(p))}"></button>` : ""}<h2 id="blattname">${esc(vollname(p))}</h2><button class="sb-knopf sb-zu" data-tun="blatt-zu">Schließen</button></div>
+    <div class="sb-blatt__kopf">${bild ? `<button class="sb-portraet" data-medium="${z.baum.portraetVon.get(p.id)}" aria-label="Porträt ansehen"><img src="${bild}" alt="Porträt von ${esc(vollname(p))}"></button>` : ""}<h2 id="blattname">${esc(langname(p))}</h2><button class="sb-knopf sb-zu" data-tun="blatt-zu">Schließen</button></div>
     <div class="sb-knoepfe">${p.id === z.mitte ? '<span class="sb-leise">Ausgangsperson dieses Stammbaums</span>' : '<button class="sb-knopf" data-tun="mitte">Zur Ausgangsperson machen</button>'}</div>
     <div class="sb-warnung" id="warnung"${warnung ? "" : " hidden"}>${warnung}</div>
     <h3>Lebensdaten</h3>
-    <div class="sb-paar">${eingabe("person", p.id, "vorname", "Vornamen", p.vorname)}${eingabe("person", p.id, "nachname", "Geburtsname", p.nachname)}</div>
-    <div class="sb-paar">${eingabe("person", p.id, "ehename", "Ehename", p.ehename)}${auswahl("person", p.id, "geschlecht", "Geschlecht", p.geschlecht, [["", "Unbekannt"], ["w", "Weiblich"], ["m", "Männlich"], ["d", "Divers"]])}</div>
+    <div class="sb-paar">${eingabe("person", p.id, "vorname", "Vornamen", p.vorname)}${eingabe("person", p.id, "nachname", "Geburtsname (Mädchenname)", p.nachname)}</div>
+    <div class="sb-paar">${eingabe("person", p.id, "ehename", "Ehename, falls anders", p.ehename)}${auswahl("person", p.id, "geschlecht", "Geschlecht", p.geschlecht, [["", "Unbekannt"], ["w", "Weiblich"], ["m", "Männlich"], ["d", "Divers"]])}</div>
     ${datumOrt("geburt", "Geboren")}${datumOrt("taufe", "Getauft")}${datumOrt("tod", "Gestorben")}${datumOrt("begraebnis", "Begraben")}
     <label class="sb-haken"><input type="checkbox" data-tabelle="person" data-id="${p.id}" data-feld="verstorben"${p.verstorben ? " checked" : ""}>Verstorben, auch wenn das Datum fehlt</label>
     <p class="sb-leise" style="margin-top:8px;font-size:.86rem">Ungenaue Angaben sind erlaubt: „um 1780“, „vor 1802“, „zwischen 1810 und 1815“.</p>
@@ -797,16 +797,17 @@ function waehlen(id, { zeigen = false } = {}) {
 /* ---------- Ergänzen und Löschen ---------- */
 
 function namensfelder({ nachname = "", geschlecht = "" } = {}) {
-  return `<div class="sb-paar" style="margin-top:14px"><label class="sb-feld">Vornamen<input name="vorname" autocomplete="off" autofocus></label><label class="sb-feld">Geburtsname<input name="nachname" autocomplete="off" value="${esc(nachname)}"></label></div>
+  return `<div class="sb-paar" style="margin-top:14px"><label class="sb-feld">Vornamen<input name="vorname" autocomplete="off" autofocus></label><label class="sb-feld">Geburtsname (Mädchenname)<input name="nachname" autocomplete="off" value="${esc(nachname)}"></label></div>
+    <label class="sb-feld" style="margin-bottom:12px">Ehename, falls anders<input name="ehename" autocomplete="off"></label>
     <div class="sb-paar"><label class="sb-feld">Geboren<input name="geburt_datum" autocomplete="off" placeholder="z. B. um 1850"></label><label class="sb-feld">Geschlecht<select name="geschlecht">${[["", "Unbekannt"], ["w", "Weiblich"], ["m", "Männlich"], ["d", "Divers"]].map(([w, t]) => `<option value="${w}"${w === geschlecht ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>`;
 }
 
-function personPruefen({ vorname, nachname, geburt_datum, geschlecht }) {
-  if (!vorname.trim() && !nachname.trim()) throw new Error("Trage mindestens einen Vornamen oder Geburtsnamen ein.");
-  return { vorname: vorname.trim(), nachname: nachname.trim(), geburt_datum: geburt_datum.trim(), geschlecht };
+function personPruefen({ vorname, nachname, ehename, geburt_datum, geschlecht }) {
+  if (!vorname.trim() && !nachname.trim() && !ehename.trim()) throw new Error("Trage mindestens einen Namen ein.");
+  return { vorname: vorname.trim(), nachname: nachname.trim(), ehename: ehename.trim(), geburt_datum: geburt_datum.trim(), geschlecht };
 }
 
-const listenname = (a) => `${vollname(a)}${lebenszeit(a) ? `, ${lebenszeit(a)}` : ""} (Nr. ${a.id})`;
+const listenname = (a) => `${langname(a)}${lebenszeit(a) ? `, ${lebenszeit(a)}` : ""} (Nr. ${a.id})`;
 const nummerAusListe = (text) => { const nr = Number(text.match(/\(Nr\. (\d+)\)\s*$/)?.[1]); return z.baum.personen.has(nr) ? nr : null; };
 
 /** Verbindet eine neue oder vorhandene Person mit `id`. */
@@ -815,7 +816,7 @@ async function ergaenzen(rolle, id) {
   const partner = z.baum.partnerVon.get(id) || [];
   const vorgabe = {
     vater: { nachname: p.nachname, geschlecht: "m" }, mutter: { geschlecht: "w" },
-    partner: { geschlecht: { m: "w", w: "m" }[p.geschlecht] || "" }, kind: { nachname: p.geschlecht === "w" ? person(partner[0]?.partner)?.nachname || p.nachname : p.nachname }
+    partner: { geschlecht: { m: "w", w: "m" }[p.geschlecht] || "" }, kind: { nachname: p.geschlecht === "w" ? p.ehename || person(partner[0]?.partner)?.nachname || p.nachname : p.nachname }
   }[rolle];
   const titel = { vater: "Vater", mutter: "Mutter", partner: "Ehe oder Beziehung", kind: "Kind" }[rolle];
   const abstammung = rolle !== "partner";
@@ -984,7 +985,7 @@ app.addEventListener("change", (ereignis) => {
   geaendert({ blatt: d.tabelle === "partnerschaft" && feld.tagName === "SELECT" });
   const p = z.gewaehlt && person(z.gewaehlt);
   if (!p) return;
-  $("#blattname").textContent = vollname(p);
+  $("#blattname").textContent = langname(p);
   const warnung = warnkasten(p.id);
   $("#warnung").innerHTML = warnung;
   $("#warnung").hidden = !warnung;
@@ -1010,7 +1011,7 @@ app.addEventListener("input", (ereignis) => {
     const text = `${p.vorname} ${p.nachname} ${p.ehename} ${p.geburt_datum} ${p.geburt_ort} ${p.tod_datum} ${p.tod_ort} ${p.beruf}`.toLowerCase();
     return worte.every((w) => text.includes(w));
   });
-  liste.innerHTML = treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(vollname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`).join("") || "<p>Niemand gefunden. Gesucht wird in Namen, Orten, Daten und Berufen.</p>";
+  liste.innerHTML = treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`).join("") || "<p>Niemand gefunden. Gesucht wird in Namen, Orten, Daten und Berufen.</p>";
 });
 
 document.addEventListener("keydown", (ereignis) => {

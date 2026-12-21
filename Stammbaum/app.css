@@ -195,7 +195,7 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
 .sb-feld input, .sb-feld select, .sb-feld textarea, .sb-suche input, .sb-werkzeug select { display: block; width: 100%; min-height: 40px; margin-top: 3px; padding: 7px 10px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); font-size: .96rem; }
 .sb-suche input, .sb-werkzeug select { margin-top: 0; }
 .sb-feld textarea { min-height: 84px; resize: vertical; }
-.sb-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.sb-paar { align-items: end; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .sb-paar--ort { grid-template-columns: 8.6rem 1fr; }
 .sb-haken { display: flex; gap: 9px; align-items: center; margin-top: 10px; font-size: .93rem; }
 .sb-haken input { width: 18px; height: 18px; accent-color: var(--akzent); }

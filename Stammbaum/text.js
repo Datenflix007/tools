@@ -1,6 +1,12 @@
 /* Gemeinsame Textbausteine für Oberfläche und Darstellungen. */
 export const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-export const vollname = (p) => [p.vorname, p.nachname].filter(Boolean).join(" ") || "Unbekannter Name";
+export const vollname = (p) => [p.vorname, p.nachname || p.ehename].filter(Boolean).join(" ") || "Unbekannter Name";
+export const hatEhename = (p) => Boolean(p.ehename && p.ehename !== p.nachname);
+/** Rufname im Alltag: mit Ehenamen, falls vorhanden. */
+export const ehelicherName = (p) => (hatEhename(p) ? [p.vorname, p.ehename].filter(Boolean).join(" ") : vollname(p));
+export const geborene = (p) => (hatEhename(p) ? (p.nachname ? `geb. ${p.nachname}` : "Geburtsname unbekannt") : "");
+/** „Else Mustermann geb. Beispiel“ */
+export const langname = (p) => (hatEhename(p) ? `${ehelicherName(p)}${p.nachname ? ` geb. ${p.nachname}` : " (Geburtsname unbekannt)"}` : vollname(p));
 export const lebenszeit = (p) => {
   const geboren = p.geburt_datum ? `* ${p.geburt_datum}` : p.taufe_datum ? `~ ${p.taufe_datum}` : "";
   const tot = p.tod_datum ? `† ${p.tod_datum}` : p.begraebnis_datum ? `▭ ${p.begraebnis_datum}` : p.verstorben ? "†" : "";

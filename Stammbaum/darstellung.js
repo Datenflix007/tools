@@ -1,10 +1,10 @@
 /* Zeichnet den Stammbaum in fünf Darstellungen. Alle Funktionen liefern { html, breite, hoehe, mitteX, mitteY }. */
 import { jahr, zeitraum } from "./daten.js";
-import { esc, vollname, lebenszeit, mehrzahl, kuerzen, paarzeichen } from "./text.js";
+import { ehelicherName, esc, geborene, hatEhename, kuerzen, langname, lebenszeit, mehrzahl, paarzeichen, vollname } from "./text.js";
 
 export const DARSTELLUNGEN = { vorfahren: "Vorfahren", nachfahren: "Nachfahren", sanduhr: "Sanduhr", faecher: "Fächer", zeitleiste: "Zeitleiste" };
 
-const B = 210, H = 64, PLATZ_H = 34, LUECKE = 56, ABSTAND = 14, RAND = 20, KOPF = 60;
+const B = 210, H = 64, PLATZ_H = 34, H_GEB = 81, LUECKE = 56, ABSTAND = 14, RAND = 20, KOPF = 60;
 const AHNEN = ["Ausgangsperson", "Eltern", "Großeltern", "Urgroßeltern", "Ururgroßeltern"];
 const NACHKOMMEN = ["Ausgangsperson", "Kinder", "Enkel", "Urenkel", "Ururenkel"];
 
@@ -20,14 +20,14 @@ const nachfahrenKinder = (baum, tiefe) => (k, ebene) => {
 };
 
 /** Ordnet Knoten spaltenweise an; jeder Zweig bekommt nur so viel Höhe, wie er braucht. */
-function anordnen(wurzel, folgende) {
+function anordnen(baum, wurzel, folgende) {
   const knoten = [];
   const linien = [];
   let unten = KOPF;
   const setze = (k, ebene) => {
     k.ebene = ebene;
     k.x = RAND + ebene * (B + LUECKE);
-    k.h = k.id ? H : PLATZ_H;
+    k.h = !k.id ? PLATZ_H : hatEhename(baum.personen.get(k.id)) ? H_GEB : H;
     const zweige = folgende(k, ebene);
     knoten.push(k);
     if (!zweige.length) {
@@ -56,12 +56,12 @@ function karte(baum, id, stil, { nr, mitte, gewaehlt, bild }) {
   const p = baum.personen.get(id);
   const klassen = ["sb-karte", nr && "hat-nr", bild && "hat-bild", id === gewaehlt && "ist-gewaehlt", mitte && "ist-mitte"].filter(Boolean).join(" ");
   const dritte = p.geburt_ort || p.taufe_ort || p.beruf;
-  return `<button class="${klassen}" style="${stil}" data-person="${id}" title="${esc(vollname(p))}">${bild ? `<img src="${bild}" alt="">` : ""}<b>${esc(vollname(p))}</b><span>${esc(bild ? lebensjahre(baum, id) : lebenszeit(p)) || "Keine Lebensdaten"}</span><span>${esc(dritte)}</span>${nr ? `<i title="Kekulé-Nummer ${nr}">${nr}</i>` : ""}</button>`;
+  return `<button class="${klassen}" style="${stil}" data-person="${id}" title="${esc(langname(p))}">${bild ? `<img src="${bild}" alt="">` : ""}<b>${esc(ehelicherName(p))}</b>${geborene(p) ? `<span>${esc(geborene(p))}</span>` : ""}<span>${esc(bild ? lebensjahre(baum, id) : lebenszeit(p)) || "Keine Lebensdaten"}</span><span>${esc(dritte)}</span>${nr ? `<i title="Kekulé-Nummer ${nr}">${nr}</i>` : ""}</button>`;
 }
 
 function familienknoten(baum, k, stil) {
   const { ehe, partner } = k.familie;
-  const name = partner ? vollname(baum.personen.get(partner)) : "Anderer Elternteil unbekannt";
+  const name = partner ? langname(baum.personen.get(partner)) : "Anderer Elternteil unbekannt";
   const jahre = ehe ? [ehe.datum, ehe.ende_datum && `bis ${ehe.ende_datum}`].filter(Boolean).join(" ") : "";
   const ende = jahr(ehe?.ende_datum);
   const zeit = ehe?.beginn ? `${ehe.beginn}${ende ? `–${ende}` : ""}` : ende ? `bis ${ende}` : "";
@@ -82,7 +82,7 @@ function kasten(baum, z, plan, hilfen) {
     return `<path${nach.id || nach.familie ? "" : ' class="ist-leer"'} d="M${x1} ${von.y + von.h / 2}H${m}V${nach.y + nach.h / 2}H${x2}"/>`;
   });
   const karten = [...knoten].sort((a, b) => a.x - b.x || a.y - b.y).map((k) => {
-    const stil = `left:${k.x}px;top:${k.y}px`;
+    const stil = `left:${k.x}px;top:${k.y}px${k.id && k.h !== H ? `;height:${k.h}px` : ""}`;
     if (k.familie) return familienknoten(baum, k, stil);
     if (!k.id) return `<button class="sb-platz" style="${stil}" data-ergaenze="${k.rolle}" data-id="${k.kind}">${k.rolle === "vater" ? "Vater" : "Mutter"} von ${esc(baum.personen.get(k.kind).vorname || "unbekannt")} ergänzen</button>`;
     return karte(baum, k.id, stil, { nr: k.nr, mitte: k.ebene === 0, gewaehlt: z.gewaehlt, bild: hilfen.portraet(k.id) });
@@ -90,13 +90,13 @@ function kasten(baum, z, plan, hilfen) {
   const kopf = plan.koepfe.map(({ x, text, zahl }) => `<div style="left:${x}px">${text}<span>${zahl}</span></div>`).join("");
   const mitte = knoten.find((k) => k.ebene === 0);
   return {
-    breite, hoehe, mitteX: mitte.x + B / 2, mitteY: mitte.y + H / 2,
+    breite, hoehe, mitteX: mitte.x + B / 2, mitteY: mitte.y + mitte.h / 2,
     html: `<div class="sb-gen">${kopf}</div><svg width="${breite}" height="${hoehe}" aria-hidden="true">${pfade.join("")}</svg>${karten.join("")}`
   };
 }
 
 function ahnenplan(baum, z) {
-  const plan = anordnen({ id: z.mitte, nr: 1n, pfad: [z.mitte] }, ahnenKinder(baum, z.tiefe));
+  const plan = anordnen(baum, { id: z.mitte, nr: 1n, pfad: [z.mitte] }, ahnenKinder(baum, z.tiefe));
   const ebenen = Math.max(...plan.knoten.map((k) => k.ebene)) + 1;
   plan.koepfe = Array.from({ length: ebenen }, (_, i) => ({
     x: RAND + i * (B + LUECKE), text: AHNEN[i] || `${i + 1}. Generation`,
@@ -106,7 +106,7 @@ function ahnenplan(baum, z) {
 }
 
 function nachfahrenplan(baum, z) {
-  const plan = anordnen({ id: z.mitte, pfad: [z.mitte] }, nachfahrenKinder(baum, z.tiefe));
+  const plan = anordnen(baum, { id: z.mitte, pfad: [z.mitte] }, nachfahrenKinder(baum, z.tiefe));
   const ebenen = Math.max(...plan.knoten.map((k) => k.ebene)) + 1;
   plan.koepfe = Array.from({ length: ebenen }, (_, i) => {
     const x = RAND + i * (B + LUECKE);
@@ -196,7 +196,7 @@ function faecher(baum, z) {
         const zeichen = Math.floor(108 / (groesse * 0.56));
         beschriftung = `<text transform="translate(${x} ${y}) rotate(${links ? mitte + 180 : mitte})" text-anchor="middle" style="font-size:${groesse}px"><tspan class="ist-name" x="0" y="${zweizeilig ? -2 : groesse * 0.35}">${esc(kuerzen(vollname(p), zeichen))}</tspan>${zweizeilig ? `<tspan class="ist-jahr" x="0" y="12">${esc(jahre)}</tspan>` : ""}</text>`;
       }
-      const titel = [vollname(p), lebenszeit(p), p.geburt_ort].filter(Boolean).join(", ");
+      const titel = [langname(p), lebenszeit(p), p.geburt_ort].filter(Boolean).join(", ");
       teile.push(`<g class="sb-sektor${k.id === z.gewaehlt ? " ist-gewaehlt" : ""}" role="button" tabindex="0" aria-label="${esc(titel)}" data-person="${k.id}"><title>${esc(titel)}</title><path d="${flaeche}" style="fill:${farbe}"/>${beschriftung}</g>`);
     });
   }
@@ -254,7 +254,7 @@ function zeitleiste(baum, z) {
     const w = Math.max(6, (r.ende - r.start) * JAHR);
     const ehen = (baum.partnerVon.get(r.id) || []).filter((e) => e.beginn && e.beginn >= r.start && e.beginn <= r.ende).map((e) => `<em style="left:${(e.beginn - r.start) * JAHR - 8}px" title="${esc(`${e.art} mit ${vollname(baum.personen.get(e.partner))}, ${e.datum}`)}">${paarzeichen(e)}</em>`).join("");
     const klassen = ["sb-leben", r.offenLinks && "offen-links", r.offenRechts && "offen-rechts", r.id === z.gewaehlt && "ist-gewaehlt", r.id === z.mitte && "ist-mitte"].filter(Boolean).join(" ");
-    return `<button class="${klassen}" style="left:${x(r.start)}px;top:${y}px" data-person="${r.id}"><span class="sb-balken" style="width:${w}px">${ehen}</span><span class="sb-lebenstext">${esc(vollname(r.p))} <small>${esc(lebenszeit(r.p))}</small></span></button>`;
+    return `<button class="${klassen}" style="left:${x(r.start)}px;top:${y}px" data-person="${r.id}"><span class="sb-balken" style="width:${w}px">${ehen}</span><span class="sb-lebenstext">${esc(langname(r.p))} <small>${esc(lebenszeit(r.p))}</small></span></button>`;
   }).join("");
   const i = reihen.findIndex((r) => r.id === z.mitte);
   return {
