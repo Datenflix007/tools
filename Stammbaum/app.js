@@ -4,7 +4,7 @@ import { beispielFuellen } from "./beispiel.js";
 import { DARSTELLUNGEN, FARBEN, LINIENARTEN, STILE, VERSCHIEBBAR, linienpfad, zeichnen } from "./darstellung.js";
 import { GEWICHTE, STRITTIG, abwaegen, doppelungen, freitextVerstehen, geburtSchaetzen, koeffizient, verwandtschaft, zusammenfuehren } from "./klug.js";
 import { ABFRAGEFELDER, SQL_BEISPIELE, VERGLEICHE, abfragen, alsCsv, jahrestage, sqlLesen, statistik } from "./auswertung.js";
-import { PAPIER, alsHtml, alsPdf, artikelInhalt, buchInhalt, exportkopie, teilbaumBytes, textAlsHtml } from "./export.js";
+import { pdfLaden, PAPIER, alsHtml, alsPdf, artikelInhalt, buchInhalt, exportkopie, teilbaumBytes, textAlsHtml } from "./export.js";
 import { ARTEN, artikelSeite, entwurf, kiBiographie, kurzfassung, namenVerknuepfen, textZuHtml, verweise, zeitgeschichte } from "./artikel.js";
 import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstand } from "./fragen.js";
 import { lesansicht } from "./lesen.js";
@@ -13,6 +13,7 @@ import { assistent } from "./assistent.js";
 import { lesepult } from "./lesepult.js";
 import { fassungen } from "./fassungen.js";
 import { erzaehlen } from "./erzaehlen.js";
+import { istTon, markenVon, uhr } from "./interview.js";
 import { abgleich } from "./abgleich.js";
 import { abschliessen, aufschliessen, istTresor } from "./tresor.js";
 import { uebernehmen } from "./zusammen.js";
@@ -150,6 +151,7 @@ async function sqlBereit() {
 }
 
 async function darfErsetzen() {
+  if (erzaehler.aufnahme()) { melden("Beende zuerst die laufende Aufnahme."); return false; }
   if (z.baum && !z.offen) return true;
   const name = z.baum ? z.name : (await merker.lesen("entwurf"))?.name;
   if (!name) return true;
@@ -852,7 +854,7 @@ const BEFEHLE = [
   ["Hell oder dunkel umschalten", () => themaWechseln(), "Aussehen"], ["Angaben zum Stammbaum", () => stammdatenBearbeiten(), "Datei"], ["Diese Person bearbeiten", () => AKTIONEN.bearbeiten(), "Bearbeiten"], ["Diese Person online suchen", () => werk.onlineSuchen(), "Forschen"],
   ...[["datum", "Datum umrechnen"], ["alter", "Geburtstag aus dem Alter"], ["feste", "Festtage und Sonntage"], ["glossar", "Glossar"], ["berichte", "Berichte"], ["verwandte", "Alle Verwandten"], ["austausch", "Zweiten Stammbaum dazuholen"]].map(([w, t]) => [t, () => { z.werkzeug = w; reiterWaehlen("werkzeuge"); }, "Werkzeuge"]),
   ...[["hinweise", "Hinweise prüfen"], ["archiv", "Archivbesuch planen"], ["auslesen", "Kirchenbucheintrag auslesen"], ["fragen", "Frage stellen"]].map(([w, t]) => [t, () => { z.assistent = w; reiterWaehlen("assistent"); }, "Assistent"]),
-  ["Vorführung für die Familie", () => { z.erzaehlteil = "vorfuehren"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ["Familien-Webseite erstellen", () => { z.erzaehlteil = "webseite"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ["Stammbäume vergleichen", () => reiterWaehlen("vergleich"), "Werkzeuge"], ["Kopie mit Passwort", () => tresorErstellen(), "Datei"]
+  ["Vorführung für die Familie", () => { z.erzaehlteil = "vorfuehren"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ...[["wanderung", "Wanderungskarte der Vorfahren"], ["interview", "Interview aufnehmen"], ["poster", "Wandposter gestalten"]].map(([w, t]) => [t, () => { z.erzaehlteil = w; reiterWaehlen("erzaehlen"); }, "Erzählen"]), ["Familien-Webseite erstellen", () => { z.erzaehlteil = "webseite"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ["Stammbäume vergleichen", () => reiterWaehlen("vergleich"), "Werkzeuge"], ["Kopie mit Passwort", () => tresorErstellen(), "Datei"]
 ];
 
 function reiterWaehlen(k) {
@@ -1209,7 +1211,7 @@ function bildadresse(id, spalte) {
 }
 const portraet = (personId) => (z.baum.portraetVon.has(personId) ? bildadresse(z.baum.portraetVon.get(personId), "vorschau") : "");
 const mediumTitel = (m) => m.titel || m.dateiname;
-const dateiart = (m) => (m.typ === "application/pdf" ? "PDF" : (m.dateiname.match(/\.([^.]{1,5})$/)?.[1] || "Datei").toUpperCase());
+const dateiart = (m) => (istTon(m) ? "Ton" : m.typ === "application/pdf" ? "PDF" : (m.dateiname.match(/\.([^.]{1,5})$/)?.[1] || "Datei").toUpperCase());
 
 function kachel(id) {
   const m = z.baum.medien.get(id);
@@ -1294,6 +1296,28 @@ function anhangWaehlen(quelleId = null) {
   wahl.click();
 }
 
+/** Abspieler für Aufnahmen; die Zeitmarken springen zur passenden Stelle. */
+function tonspieler(m) {
+  const s = `ton${m.id}`;
+  if (!adressen.has(s)) adressen.set(s, URL.createObjectURL(new Blob([z.baum.mediumBytes(m.id)], { type: m.typ.startsWith("audio/") ? m.typ : "audio/mpeg" })));
+  const marken = markenVon(z.baum, m.id);
+  return `<div class="sb-ton"><audio controls preload="metadata" src="${adressen.get(s)}"></audio>${marken.length ? `<ol class="sb-marken">${marken.map((x) => `<li><button class="sb-link" data-sprung="${x.s}">${uhr(x.s)}</button>${esc(x.text)}</li>`).join("")}</ol>` : ""}<button class="sb-knopf" data-mtun="marke">Marke an dieser Stelle setzen</button></div>`;
+}
+/** Aufnahmen aus dem Browser kennen ihre Länge nicht; einmal ans Ende springen, dann stimmt die Zeitleiste. */
+dialog.addEventListener("loadedmetadata", (e) => {
+  const t = e.target;
+  if (t.tagName !== "AUDIO" || t.duration !== Infinity) return;
+  t.addEventListener("durationchange", () => { t.currentTime = 0; }, { once: true });
+  t.currentTime = 1e7;
+}, true);
+dialog.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sprung]");
+  if (!b) return;
+  const t = $("audio", dialog);
+  t.currentTime = Number(b.dataset.sprung);
+  t.play().catch(() => { /* dann drückt man selbst auf Abspielen */ });
+});
+
 function mediumZeigen(id) {
   const m = z.baum.medien.get(id);
   if (!m) return;
@@ -1302,7 +1326,7 @@ function mediumZeigen(id) {
   const quellen = z.baum.q(`SELECT id, titel, fundstelle FROM quelle WHERE person_id IN (${m.personen.map(Number).join(",") || 0}) ORDER BY id`);
   dialog.classList.add("ist-breit");
   dialog.innerHTML = `<div class="sb-medium" data-id="${id}">
-    <div class="sb-medium__bild">${bild ? `<img src="${bild}" alt="${esc(mediumTitel(m))}">` : `<span class="sb-dateiart">${esc(dateiart(m))}</span>`}</div>
+    <div class="sb-medium__bild">${bild ? `<img src="${bild}" alt="${esc(mediumTitel(m))}">` : istTon(m) ? tonspieler(m) : `<span class="sb-dateiart">${esc(dateiart(m))}</span>`}</div>
     <div><h2 id="dialogTitel">${esc(mediumTitel(m))}</h2><p class="sb-leise">${esc(m.dateiname)}, ${groesse(m.groesse)}</p>
       <label class="sb-feld">Titel<input data-m="titel" value="${esc(m.titel)}"></label>
       <label class="sb-feld">Datum<input data-m="datum" value="${esc(m.datum)}" placeholder="z. B. um 1910"></label>
@@ -1357,6 +1381,14 @@ dialog.addEventListener("click", (ereignis) => {
   if (d.portraet) { z.baum.portraetSetzen(Number(d.portraet), z.baum.portraetVon.get(Number(d.portraet)) === id ? null : id); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.ab) { z.baum.mediumLoesen(id, Number(d.ab)); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.mtun === "zu") dialog.close();
+  else if (d.mtun === "marke") {
+    const stelle = $("audio", dialog).currentTime;
+    z.baum.einfuegen("metadatum", { objekt: "medium", objekt_id: id, feld: `Zeitmarke ${uhr(stelle)}`, wert: "Neue Marke" });
+    geaendert({ blatt: true });
+    mediumZeigen(id);
+    $("audio", dialog).addEventListener("canplay", (e) => { if (e.target.duration !== Infinity) e.target.currentTime = stelle; }, { once: true });
+    melden("Marke gesetzt. Den Text dazu änderst du unten bei den Metadaten.");
+  }
   else if (d.mtun === "laden") herunterladen(z.baum.mediumBytes(id), m.dateiname, "application/octet-stream");
   else if (d.mtun === "lesen") { dialog.close(); pult.oeffnen(id); }
   else if (d.mtun === "ansehen") {
@@ -1629,6 +1661,7 @@ function waehlen(id, { zeigen = false } = {}) {
   verlaufMerken(id);
   zeigeBlatt();
   document.body.classList.add("blatt-offen");
+  if (z.ansicht === "erzaehlen") erzaehler.gewaehlt();
   if (z.ansicht === "medien" || z.ansicht === "ereignisse" || (z.ansicht === "artikel" && !z.artikel) || (z.ansicht === "weiter" && z.vorschlagFuer === "person")) zeigeAnsicht();
   if (z.ansicht !== "baum") return;
   document.querySelectorAll(".sb-baum [data-person]").forEach((k) => k.classList.toggle("ist-gewaehlt", Number(k.dataset.person) === id));
@@ -1902,6 +1935,10 @@ Object.assign(hilfen, {
 });
 const pult = lesepult(hilfen);
 const archiv = fassungen(hilfen);
+Object.assign(hilfen, {
+  karten: werk.karten, pdfLaden,
+  eigeneDatei: async (pfad) => { const a = await fetch(new URL(pfad, import.meta.url)); if (!a.ok) throw new Error("Eine Schriftdatei konnte nicht geladen werden."); return a.arrayBuffer(); }
+});
 Object.assign(hilfen, { zweiteDatei, kopieren: async (schutz) => exportkopie(await sqlBereit(), z.baum, { lebendeSchuetzen: schutz }) });
 const erzaehler = erzaehlen(hilfen);
 const vergleicher = abgleich(hilfen);
@@ -2104,6 +2141,7 @@ app.addEventListener("submit", (ereignis) => {
 });
 
 app.addEventListener("input", (ereignis) => {
+  if (erzaehler.eingabe(ereignis.target)) return;
   if (z.baum && (werk.eingabe(ereignis.target) || pult.eingabe(ereignis.target))) return;
   if (ereignis.target.id === "artikeltext") { vorschau(); clearTimeout(textUhr); textUhr = setTimeout(textMerken, 600); return; }
   if (ereignis.target.id !== "suche") return;
@@ -2350,7 +2388,7 @@ addEventListener("drop", async (e) => {
   if (datei && !dialog.open) dateiLaden(datei, handle?.kind === "file" ? handle : null);
 });
 
-addEventListener("beforeunload", (e) => { if (z.offen && !z.probe) e.preventDefault(); });
+addEventListener("beforeunload", (e) => { if ((z.offen && !z.probe) || erzaehler.aufnahme()) e.preventDefault(); });
 
 zeigeStart();
 

@@ -51,6 +51,12 @@ Unter „Abfragen“ und „SQL verwenden“ lassen sich solche Abfragen direkt 
 
 Der Verlauf für „Rückgängig“ liegt nur im Arbeitsspeicher und steht nicht in der Datei.
 
+## Aufnahmen aus Interviews
+
+Eine Aufnahme ist ein gewöhnliches Medium mit Ton (`audio/webm`, `audio/mp4` oder `audio/ogg`). Zeitmarken stehen als Metadaten
+am Medium: Feld `Zeitmarke 12:34` (bei langen Aufnahmen `Zeitmarke 1:02:34`), der Wert ist die Frage oder Notiz dazu. Das
+Feld `Dauer` nennt die Länge.
+
 ## Kopie mit Passwort (`.stammbaum`)
 
 Eine verschlüsselte Kopie derselben SQLite-Datei. Sie lässt sich auch ohne diese Seite entschlüsseln, wenn man das Passwort kennt:
@@ -78,3 +84,4 @@ Für den PDF-Export kommen erst bei Bedarf hinzu: [pdf-lib](https://github.com/H
 [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) 1.1.1 (beide MIT-Lizenz) sowie die Schrift DejaVu Sans Condensed 2.37
 (siehe `vendor/DejaVu-LICENSE.txt`).
 `schriften/` enthält Alegreya und Alegreya Sans von Juan Pablo del Peral (SIL Open Font License, siehe Lizenzdateien dort).
+`Alegreya-Bold.ttf` und `AlegreyaSans-Regular.ttf` sind dieselben Schriften, für das Wandposter ins TTF-Format umgewandelt.

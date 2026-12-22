@@ -1,16 +1,21 @@
-/* Bereich „Erzählen“: Chronik der Familie, Präsentation zum Zeigen, Familien-Webseite zum Weitergeben. */
+/* Bereich „Erzählen“: Chronik, Vorführung, Wanderungskarte, Interview, Wandposter und Familien-Webseite. */
 import { EREIGNISSE, entwurf, klartext } from "./artikel.js";
 import { vorfahrenAbstand } from "./fragen.js";
 import { verwandtschaft } from "./klug.js";
 import { jahr } from "./daten.js";
 import { webseiteBauen } from "./webseite.js";
+import { wanderung } from "./wanderung.js";
+import { poster } from "./poster.js";
+import { interview } from "./interview.js";
 import { esc, langname, mehrzahl, vollname } from "./text.js";
 
-const TEILE = { chronik: "Chronik", vorfuehren: "Vorführen", webseite: "Familien-Webseite" };
+const TEILE = { chronik: "Chronik", vorfuehren: "Vorführen", wanderung: "Wanderung", interview: "Interview", poster: "Wandposter", webseite: "Familien-Webseite" };
 
 export function erzaehlen(k) {
   const { z, $, melden } = k;
-  Object.assign(z, { erzaehlteil: "chronik", chronikwer: "ahnen", chronikwelt: true, folien: null, folie: 0, folienwahl: "alle", folientiefe: 4 });
+  Object.assign(z, { erzaehlteil: "chronik", chronikwer: "ahnen", chronikwelt: true, folien: null, folie: 0, folienwahl: "alle", folientiefe: 4, wanderblick: "nah", wandermehr: false });
+  k.auffrischen = () => { if (z.ansicht === "erzaehlen") zeigen(); };
+  const teile = { wanderung: wanderung(k), poster: poster(k), interview: interview(k) };
   const knopf = (id) => `<button class="sb-link" data-person="${id}">${esc(vollname(k.person(id)))}</button>`;
 
   /** Alle datierten Ereignisse der gewählten Personen, nach Jahren. */
@@ -119,7 +124,7 @@ export function erzaehlen(k) {
     const oben = $(".sb-liste", f)?.scrollTop || 0;
     const wahl = (id, werte, wert) => `<select id="${id}">${werte.map(([w, t]) => `<option value="${w}"${String(w) === String(wert) ? " selected" : ""}>${t}</option>`).join("")}</select>`;
     const lebend = [...z.baum.personen.keys()].filter((id) => z.baum.moeglicherweiseLebend(id)).length;
-    const inhalt = {
+    const inhalt = teile[z.erzaehlteil] ? () => (z.mitte ? teile[z.erzaehlteil].html() : "<p>Lege zuerst eine Person an.</p>") : {
       chronik: () => `<div class="sb-kartenleiste"><label class="sb-inline">Zeigen ${wahl("chronikwer", [["ahnen", "Vorfahren der Ausgangsperson"], ["person", "gewählte Person mit engster Familie"], ["alle", "alle Personen"]], z.chronikwer)}</label><label class="sb-inline"><input type="checkbox" id="chronikwelt"${z.chronikwelt ? " checked" : ""}> mit Zeitgeschichte</label></div>${chronik()}`,
       vorfuehren: () => `<p>Zeig deine Vorfahren bei der nächsten Familienfeier: ein Mensch je Bild, groß genug für Fernseher oder Beamer. Der Text kommt aus der Biographie, sonst aus den eingetragenen Daten.</p>
         <div class="sb-kartenleiste"><label class="sb-inline">Wer kommt vor? ${wahl("folienwahl", [["alle", "alle Vorfahren"], ["vater", "nur die Vaterlinie"], ["mutter", "nur die Mutterlinie"]], z.folienwahl)}</label>${z.folienwahl === "alle" ? `<label class="sb-inline">Wie weit? ${wahl("folientiefe", [[2, "bis zu den Großeltern"], [3, "bis zu den Urgroßeltern"], [4, "bis zu den Ururgroßeltern"], [99, "so weit bekannt"]], z.folientiefe)}</label>` : ""}</div>
@@ -132,12 +137,17 @@ export function erzaehlen(k) {
     }[z.erzaehlteil];
     f.innerHTML = `<div class="sb-liste"><h2>Erzählen</h2><div class="sb-knoepfe" role="group" aria-label="Art">${Object.entries(TEILE).map(([w, t]) => `<button class="sb-wort" data-erzaehlteil="${w}" aria-pressed="${w === z.erzaehlteil}">${t}</button>`).join("")}</div><div class="sb-werkzeuginhalt">${inhalt()}</div></div>`;
     $(".sb-liste", f).scrollTop = oben;
+    if (z.mitte) teile[z.erzaehlteil]?.nach();
   }
 
   return {
     zeigen,
-    klick(d) { if (d.erzaehlteil) { z.erzaehlteil = d.erzaehlteil; zeigen(); $(".sb-liste").scrollTop = 0; } else if (d.erzaehl) starten(); else return false; return true; },
-    geaendertesFeld(f) { if (!["chronikwer", "chronikwelt", "folienwahl", "folientiefe"].includes(f.id)) return false; z[f.id] = f.type === "checkbox" ? f.checked : f.id === "folientiefe" ? Number(f.value) : f.value; zeigen(); return true; },
+    aufnahme: () => teile.interview.laeuft(),
+    /** Andere Person gewählt: nur neu zeichnen, wenn der Bereich davon abhängt. */
+    gewaehlt() { if (z.erzaehlteil === "interview" ? !teile.interview.laeuft() : z.erzaehlteil === "chronik" && z.chronikwer === "person") zeigen(); },
+    eingabe(f) { return (f.id === "wanderjahr" && teile.wanderung.feld(f)) || (f.id === "inotiz" && teile.interview.feld(f)); },
+    klick(d) { if (d.erzaehlteil) { z.erzaehlteil = d.erzaehlteil; zeigen(); $(".sb-liste").scrollTop = 0; } else if (d.erzaehl) starten(); else if (d.wander) { if (teile.wanderung.klick(d) === "neu") zeigen(); } else if (d.posterpdf) teile.poster.klick(d); else if (d.interview) teile.interview.klick(d).catch((fehler) => { console.error(fehler); melden(`Das hat nicht geklappt: ${fehler.message}`); }); else return false; return true; },
+    geaendertesFeld(f) { if (z.ansicht === "erzaehlen" && teile[z.erzaehlteil]?.feld(f)) return true; if (!["chronikwer", "chronikwelt", "folienwahl", "folientiefe"].includes(f.id)) return false; z[f.id] = f.type === "checkbox" ? f.checked : f.id === "folientiefe" ? Number(f.value) : f.value; zeigen(); return true; },
     async absenden(form) {
       const w = Object.fromEntries(new FormData(form));
       melden("Die Webseite wird erstellt …");

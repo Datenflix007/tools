@@ -518,6 +518,37 @@ sup + sup::before { content: ", "; }
 .sb-folienleiste button:disabled { opacity: .35; }
 .sb-vorfuehrung :focus-visible { outline-color: #f0a08a; }
 .sb-folienzahl { margin: 0 auto 0 10px; color: #a9c9cb; }
+.sb-landkarte--wander { height: clamp(320px, calc(100dvh - 400px), 720px); margin-top: 12px; cursor: default; touch-action: auto; }
+.sb-landkarte--wander canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#wanderjahr { flex: 1 1 160px; max-width: 420px; }
+.sb-wanderjahr { min-width: 4ch; padding-top: 7px; font: 700 1.5rem/1 var(--titelschrift); font-variant-numeric: lining-nums tabular-nums; }
+.sb-landkarte--wander + .sb-legende { position: static; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0 0; padding: 0; }
+.sb-legende i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 50%; }
+.sb-wandertext { min-height: 3.2em; margin-top: 8px; }
+.sb-zuege, .sb-marken { margin: 8px 0; padding: 0; list-style: none; }
+.sb-zuege li, .sb-marken li { display: grid; grid-template-columns: 4rem 1fr; gap: 12px; padding: 4px 0; border: 0; }
+.sb-zuege li > span, .sb-marken li > span { color: var(--messing); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.sb-zuege .sb-link, .sb-marken .sb-link { display: inline; min-height: 0; padding: 0; text-align: left; }
+.sb-hinweiskasten { margin-bottom: 20px; padding: 14px 18px; border: 1px solid var(--messing); border-radius: 6px; background: var(--feld); }
+.sb-interview { max-width: 720px; margin-top: 18px; padding: 20px 24px 24px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); }
+.sb-interview.laeuft { border-color: var(--messing); }
+.sb-interview select { min-height: 38px; padding: 4px 10px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); font: inherit; max-width: 100%; }
+.sb-interviewfrage { min-height: 2.5em; margin: 18px 0 14px; color: var(--text); font: 500 clamp(1.6rem, 3.4vw, 2.3rem)/1.22 var(--titelschrift); }
+.sb-interview .sb-knoepfe { align-items: center; }
+.sb-aufnahme + .sb-feld { margin-top: 18px; }
+.sb-interview + h3 { margin-top: 28px; }
+.sb-aufnahme { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--zart); }
+.sb-aufnahmezeit { min-width: 4.4ch; font-size: 1.4rem; font-variant-numeric: lining-nums tabular-nums; }
+.sb-pegel { width: 90px; height: 8px; border-radius: 4px; background: var(--zart); overflow: hidden; }
+.sb-pegel i { display: block; width: 0; height: 100%; background: var(--messing); }
+.sb-aufnahmeleiste { position: fixed; z-index: 60; right: 20px; bottom: 20px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 6px; background: #a5402d; color: #fff; font-weight: 700; cursor: pointer; }
+.sb-aufnahmeleiste i { display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: #fff; }
+.sb-ton { width: 100%; padding: 16px; }
+.sb-ton audio { width: 100%; }
+.sb-ton .sb-marken { max-height: 46dvh; overflow: auto; }
+.sb-posterwahl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 18px; max-width: 900px; }
+.sb-postervorschau { max-width: 980px; margin-top: 18px; }
+.sb-postervorschau svg { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px var(--rand); }
 .sb-abgleich li { display: flex; gap: 12px; align-items: baseline; }
 .sb-abgleich input { flex: none; width: 18px; height: 18px; accent-color: var(--akzent); }
 .sb-abgleich select { flex: none; min-height: 36px; padding: 3px 8px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); }
@@ -685,6 +716,9 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-leiste { padding-inline: 14px; }
 }
 @media (max-width: 960px) {
+  .sb-aufnahmeleiste { bottom: 84px; }
+  .sb-interview { padding: 16px; }
+  .sb-landkarte--wander { height: 46dvh; }
   .sb-folie.mit-bild { grid-template-columns: 1fr; gap: 20px; }
   .sb-folie.mit-bild img { max-height: 36dvh; }
   .sb-abgleich li { flex-wrap: wrap; }

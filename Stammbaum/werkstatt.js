@@ -68,8 +68,8 @@ export function werkstatt(k) {
    * Ausschnitt, der die Orte zeigt. Ohne `alle` entscheiden die meistgenannten Orte,
    * damit einzelne weit entfernte Orte die Heimatgegend nicht zu einem Punkt schrumpfen lassen.
    */
-  function ausschnitt(el, { alle = false } = {}) {
-    const punkte = (z.orteDaten || []).filter((o) => o.lage && o.personen).map((o) => ({ n: o.personen, p: nachWelt(o.lage.b, o.lage.l) }));
+  function ausschnitt(el, { alle = false, punkte = null } = {}) {
+    punkte ??= (z.orteDaten || []).filter((o) => o.lage && o.personen).map((o) => ({ n: o.personen, p: nachWelt(o.lage.b, o.lage.l) }));
     const [B, H] = [el?.clientWidth || 800, el?.clientHeight || 420];
     if (!punkte.length) { const [x, y] = nachWelt(51, 11); return { x, y, s: 256 * 2 ** 6 }; }
     let x0, x1, y0, y1;
@@ -209,7 +209,8 @@ export function werkstatt(k) {
     if (!el || !el.clientWidth) return;
     zeichneKarte(el, ausschnitt(el, { alle: true }), null);
   }
-  function alleKartenZeichnen() { zeichneKarte(); zeichneUebersicht(); }
+  const auffrischen = [];
+  function alleKartenZeichnen() { zeichneKarte(); zeichneUebersicht(); auffrischen.forEach((f) => f()); }
   // Seitenleiste auf, Fenster gedreht: Ausschnitt neu berechnen, damit weiter alle Orte zu sehen sind.
   const beobachter = typeof ResizeObserver === "function" ? new ResizeObserver(() => zeichneUebersicht()) : null;
   function uebersichtZeichnen() {
@@ -471,6 +472,7 @@ export function werkstatt(k) {
   return {
     ansichten: { orte: zeigeOrte, quellen: zeigeQuellen, werkzeuge: zeigeWerkzeuge },
     ortsuebersicht, uebersichtZeichnen,
+    karten: { lage, nachWelt, ausschnitt, kachelnLegen, auffrischen },
     protokollblock, protokollieren, onlineSuchen, berichtErstellen,
     /** Liefert true, wenn der Klick hierher gehörte. */
     klick(d) {
