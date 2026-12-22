@@ -4,7 +4,7 @@
  */
 
 const APP_ID = 0x53544d42; // "STMB"
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /* Seit Version 2: Medien, Art der Trennung, Hinweise und Ergebnisse zu Fragen. */
 const NEU_IN_2 = `
@@ -24,6 +24,27 @@ CREATE TABLE medium_person (
   PRIMARY KEY (medium_id, person_id)
 );
 CREATE INDEX medium_person_idx ON medium_person(person_id);
+`;
+
+/* Seit Version 3: Biographien und Artikel, freie Metadaten, Zeitstempel. */
+const NEU_IN_3 = `
+ALTER TABLE person ADD COLUMN angelegt TEXT NOT NULL DEFAULT '';
+ALTER TABLE person ADD COLUMN geaendert TEXT NOT NULL DEFAULT '';
+CREATE TABLE artikel (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER REFERENCES person(id) ON DELETE CASCADE,
+  art TEXT NOT NULL DEFAULT 'Artikel', titel TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
+  verfasser TEXT NOT NULL DEFAULT '', datum TEXT NOT NULL DEFAULT '', schlagworte TEXT NOT NULL DEFAULT '',
+  stand TEXT NOT NULL DEFAULT 'Entwurf', angelegt TEXT NOT NULL DEFAULT '', geaendert TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE metadatum (
+  id INTEGER PRIMARY KEY,
+  objekt TEXT NOT NULL CHECK (objekt IN ('person', 'medium', 'quelle', 'artikel')),
+  objekt_id INTEGER NOT NULL, feld TEXT NOT NULL DEFAULT '', wert TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX metadatum_idx ON metadatum(objekt, objekt_id);
+CREATE INDEX artikel_idx ON artikel(person_id);
+${["person", "medium", "quelle", "artikel"].map((t) => `CREATE TRIGGER ${t}_metadaten AFTER DELETE ON ${t} BEGIN DELETE FROM metadatum WHERE objekt = '${t}' AND objekt_id = OLD.id; END;`).join("\n")}
 `;
 
 const SCHEMA = `
@@ -67,6 +88,7 @@ CREATE INDEX eltern_idx ON elternschaft(elternteil_id);
 CREATE INDEX quelle_idx ON quelle(person_id);
 CREATE INDEX frage_idx ON frage(person_id);
 ${NEU_IN_2}
+${NEU_IN_3}
 PRAGMA application_id = ${APP_ID};
 PRAGMA user_version = ${SCHEMA_VERSION};
 `;
@@ -76,7 +98,9 @@ export const FELDER = {
   partnerschaft: ["art", "datum", "ort", "ende_datum", "ende_art"],
   quelle: ["bezug", "titel", "fundstelle", "url", "wortlaut"],
   frage: ["text", "erledigt", "hinweis", "ergebnis"],
-  medium: ["quelle_id", "titel", "datum", "beschreibung", "dateiname", "typ", "daten", "vorschau"]
+  medium: ["quelle_id", "titel", "datum", "beschreibung", "dateiname", "typ", "daten", "vorschau"],
+  artikel: ["art", "titel", "text", "verfasser", "datum", "schlagworte", "stand"],
+  metadatum: ["objekt", "objekt_id", "feld", "wert"]
 };
 
 /** Erste Jahreszahl aus einer frei formulierten Datumsangabe ("um 1780", "12.03.1784"). */
@@ -96,6 +120,8 @@ export function zeitraum(text) {
   const jahre = (t.match(/(?<!\d)\d{4}(?!\d)/g) || [j]).map(Number);
   return [Math.min(...jahre), Math.max(...jahre)];
 }
+
+const jetzt = () => new Date().toISOString().slice(0, 16).replace("T", " ");
 
 export class Stammbaum {
   constructor(SQL, bytes) {
@@ -132,6 +158,10 @@ export class Stammbaum {
       this.db.exec(`BEGIN; ${NEU_IN_2}
         UPDATE partnerschaft SET ende_art = CASE art WHEN 'Ehe' THEN 'geschieden' ELSE 'getrennt' END WHERE ende_datum <> '';
         PRAGMA user_version = 2; COMMIT;`);
+      this.umgestellt = true;
+    }
+    if (this.q("PRAGMA user_version")[0].user_version < 3) {
+      this.db.exec(`BEGIN; ${NEU_IN_3} PRAGMA user_version = 3; COMMIT;`);
       this.umgestellt = true;
     }
   }
@@ -180,7 +210,20 @@ export class Stammbaum {
       ablegen(this.medienVon, v.person_id, v.medium_id);
       if (v.portraet) this.portraetVon.set(v.person_id, v.medium_id);
     }
+    this.quellen = new Map(this.q("SELECT * FROM quelle ORDER BY id").map((q) => [q.id, q]));
+    this.artikel = new Map(this.q("SELECT * FROM artikel ORDER BY id").map((a) => [a.id, a]));
+    this.metaVon = new Map();
+    for (const m of this.q("SELECT * FROM metadatum ORDER BY id")) ablegen(this.metaVon, `${m.objekt}${m.objekt_id}`, m);
     this.quellenzahl = new Map(this.q("SELECT person_id, COUNT(*) AS n FROM quelle GROUP BY person_id").map((z) => [z.person_id, z.n]));
+  }
+
+  metadaten(objekt, id) {
+    return this.metaVon.get(`${objekt}${id}`) || [];
+  }
+
+  /** Angaben zum Stammbaum als Ganzes. */
+  stammdaten() {
+    try { const m = JSON.parse(this.info("stammdaten") || "{}"); return m && typeof m === "object" ? m : {}; } catch { return {}; }
   }
 
   geburtsjahr(id) {
@@ -256,8 +299,9 @@ export class Stammbaum {
   }
 
   einfuegen(tabelle, werte) {
+    if (tabelle === "person" || tabelle === "artikel") werte = { ...werte, angelegt: jetzt(), geaendert: jetzt() };
     const spalten = Object.keys(werte);
-    const erlaubt = [...FELDER[tabelle], "person_id", "person_a", "person_b"];
+    const erlaubt = [...FELDER[tabelle], "person_id", "person_a", "person_b", "angelegt", "geaendert"];
     if (!spalten.every((s) => erlaubt.includes(s))) throw new Error("Unbekanntes Feld");
     this.db.run(`INSERT INTO ${tabelle} (${spalten.join(", ")}) VALUES (${spalten.map(() => "?").join(", ")})`, Object.values(werte));
     return this.q("SELECT last_insert_rowid() AS id")[0].id;
@@ -265,7 +309,7 @@ export class Stammbaum {
 
   setzen(tabelle, id, feld, wert) {
     if (!FELDER[tabelle]?.includes(feld)) throw new Error("Unbekanntes Feld");
-    this.db.run(`UPDATE ${tabelle} SET ${feld} = ? WHERE id = ?`, [wert, id]);
+    this.db.run(`UPDATE ${tabelle} SET ${feld} = ?${tabelle === "person" || tabelle === "artikel" ? ", geaendert = " + `'${jetzt()}'` : ""} WHERE id = ?`, [wert, id]);
   }
 
   loeschen(tabelle, id) {

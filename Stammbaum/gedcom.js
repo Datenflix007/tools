@@ -1,8 +1,13 @@
 /* GEDCOM 5.5.1 lesen und schreiben, damit der Stammbaum mit anderer Software austauschbar bleibt. */
 
+import { klartext } from "./artikel.js";
+
 const MONATE = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const MONATSNAMEN = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
 const zwei = (n) => String(n).padStart(2, "0");
+
+/** GEDCOM-Kennzeichen, die hier als Metadaten stehen. */
+const MERKMALE = { RELI: "Konfession", EDUC: "Ausbildung", TITL: "Titel", NATI: "Nationalität", RESI: "Wohnort", EMIG: "Auswanderung", IMMI: "Einwanderung", CONF: "Konfirmation", GRAD: "Abschluss", RETI: "Ruhestand", WILL: "Testament", CENS: "Volkszählung", DSCR: "Beschreibung", PROP: "Besitz", CAST: "Stand", _MILT: "Militärdienst", _MILI: "Militärdienst" };
 
 /* ---------- Datumsangaben ---------- */
 
@@ -118,7 +123,7 @@ export function gedcomEinlesen(baum, text) {
   const auslassen = (tag) => ausgelassen.set(tag, (ausgelassen.get(tag) || 0) + 1);
   const ids = new Map();
   const ereignisse = { BIRT: ["geburt", "Geburt"], CHR: ["taufe", "Taufe"], BAPM: ["taufe", "Taufe"], DEAT: ["tod", "Tod"], BURI: ["begraebnis", "Begräbnis"] };
-  const bekannt = new Set(["NAME", "SEX", "OCCU", "NOTE", "SOUR", "FAMS", "FAMC", "CHAN", "RIN", "REFN", "_UID", "UID", "_MARNM", ...Object.keys(ereignisse)]);
+  const bekannt = new Set(["NAME", "SEX", "OCCU", "NOTE", "SOUR", "FAMS", "FAMC", "CHAN", "RIN", "REFN", "_UID", "UID", "_MARNM", "FACT", "EVEN", ...Object.keys(MERKMALE), ...Object.keys(ereignisse)]);
 
   baum.transaktion(() => {
     const quellen = (knoten, person, bezug) => {
@@ -157,6 +162,11 @@ export function gedcomEinlesen(baum, text) {
       quellen(satz, id, "");
       if (name) quellen(name, id, "Name");
       for (const [tag, [, bezug]] of Object.entries(ereignisse)) for (const e of alle(satz, tag)) quellen(e, id, bezug);
+      for (const k of satz.kinder) {
+        const feld = MERKMALE[k.tag] || (k.tag === "FACT" || k.tag === "EVEN" ? wert(k, "TYPE") || "Merkmal" : "");
+        const inhalt = [k.wert === "Y" ? "" : k.wert.replaceAll("@@", "@").trim(), datumVonGedcom(wert(k, "DATE")), wert(k, "PLAC")].filter(Boolean).join(", ");
+        if (feld && inhalt) baum.einfuegen("metadatum", { objekt: "person", objekt_id: id, feld, wert: inhalt });
+      }
       satz.kinder.filter((k) => !bekannt.has(k.tag)).forEach((k) => auslassen(k.tag));
     }
 
@@ -225,7 +235,10 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
   for (const liste of baum.partnerVon.values()) for (const p of liste) if (p.partner === p.person_b) familie([p.person_a, p.person_b]).ehen.push(p);
   for (const [kindId, eltern] of baum.elternVon) familie(eltern.slice(0, 2).map((e) => e.id)).kinder.push({ id: kindId, art: eltern[0].art });
 
-  zeilen.push("0 HEAD", "1 SOUR DATENFLIX_STAMMBAUM", "2 VERS 1", "1 SUBM @U1@", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8", "0 @U1@ SUBM", "1 NAME Unbekannt");
+  zeilen.push("0 HEAD", "1 SOUR DATENFLIX_STAMMBAUM", "2 VERS 1", "1 SUBM @U1@", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8", "0 @U1@ SUBM");
+  const stamm = baum.stammdaten();
+  schreiben(1, "NAME", stamm.bearbeitung || "Unbekannt");
+  if (stamm.rechte) zeilen.splice(zeilen.indexOf("1 GEDC"), 0, `1 COPR ${stamm.rechte.replace(/\s+/g, " ").slice(0, 200)}`);
 
   const quellen = [];
   for (const [id, p] of baum.personen) {
@@ -255,6 +268,12 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
       }
       if (p.beruf) schreiben(1, "OCCU", p.beruf);
       if (p.notiz) schreiben(1, "NOTE", p.notiz);
+      for (const a of baum.artikel.values()) if (a.person_id === id && a.text.trim()) schreiben(1, "NOTE", `${a.titel || a.art}\n\n${klartext(baum, a.text)}`);
+      for (const m of baum.metadaten("person", id)) {
+        const tag = Object.keys(MERKMALE).find((t) => MERKMALE[t] === m.feld && ["RELI", "EDUC", "TITL", "NATI", "DSCR", "PROP"].includes(t));
+        schreiben(1, tag || "FACT", m.wert);
+        if (!tag) schreiben(2, "TYPE", m.feld || "Merkmal");
+      }
       belege.filter((q) => !["Geburt", "Taufe", "Tod", "Begräbnis"].includes(q.bezug)).forEach((q) => beleg(1, q));
     }
     for (const f of familien.values()) {

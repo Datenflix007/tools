@@ -3,7 +3,8 @@ import { gedcomEinlesen, gedcomSchreiben, gedcomText } from "./gedcom.js";
 import { beispielFuellen } from "./beispiel.js";
 import { DARSTELLUNGEN, FARBEN, LINIENARTEN, STILE, VERSCHIEBBAR, linienpfad, zeichnen } from "./darstellung.js";
 import { doppelungen, freitextVerstehen, geburtSchaetzen, verwandtschaft, zusammenfuehren } from "./klug.js";
-import { PAPIER, alsHtml, alsPdf, exportkopie, teilbaumBytes } from "./export.js";
+import { PAPIER, alsHtml, alsPdf, artikelInhalt, buchInhalt, exportkopie, teilbaumBytes, textAlsHtml } from "./export.js";
+import { ARTEN, artikelSeite, entwurf, kiBiographie, kurzfassung, namenVerknuepfen, textZuHtml, verweise, zeitgeschichte } from "./artikel.js";
 import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstand } from "./fragen.js";
 import { esc, langname, vollname, lebenszeit, mehrzahl, kuerzen as textKuerzen } from "./text.js";
 
@@ -16,7 +17,7 @@ const DATEITYP = [{ description: "Stammbaum (SQLite)", accept: { "application/vn
 const z = {
   baum: null, name: "", handle: null, stand: 0, offen: false, gespeichertUm: null,
   mitte: null, gewaehlt: null, ansicht: "baum", form: "vorfahren", tiefe: 5, vorschlaege: 8, vorschlagFuer: "alle",
-  teil: null, zu: new Set(), stil: "nacht", linien: "eckig", farben: "ohne", anordnung: {}, zoom: 1, sortierung: "name"
+  teil: null, zu: new Set(), artikel: null, schreibt: false, schlagwort: "", stil: "nacht", linien: "eckig", farben: "ohne", anordnung: {}, zoom: 1, sortierung: "name"
 };
 let SQL = null;
 
@@ -158,7 +159,7 @@ function baumEinsetzen(baum, { name, handle = null, stand = 0, offen = false, pr
   clearTimeout(entwurfsUhr);
   z.baum?.schliessen();
   bilderLeeren();
-  Object.assign(z, { baum, name, handle, stand, offen, probe, gespeichertUm: null, ansicht: "baum", form: DARSTELLUNGEN[baum.info("darstellung")] ? baum.info("darstellung") : "vorfahren", zoom: 1, vorschlaege: 8, vorschlagFuer: "alle", teil: null, zu: new Set(), ...aussehenLesen(baum) });
+  Object.assign(z, { baum, name, handle, stand, offen, probe, gespeichertUm: null, ansicht: "baum", form: DARSTELLUNGEN[baum.info("darstellung")] ? baum.info("darstellung") : "vorfahren", zoom: 1, vorschlaege: 8, vorschlagFuer: "alle", teil: null, zu: new Set(), artikel: null, schreibt: false, schlagwort: "", ...aussehenLesen(baum) });
   const gemerkt = Number(baum.info("mittelpunkt"));
   z.mitte = baum.personen.has(gemerkt) ? gemerkt : [...baum.personen.keys()][0] ?? null;
   z.gewaehlt = z.mitte;
@@ -240,6 +241,7 @@ function herunterladen(inhalt, name, typ) {
 let speichertGerade = false;
 async function speichern(neuerOrt = false) {
   if (!z.baum || speichertGerade) return;
+  textMerken();
   document.activeElement?.blur?.(); // laufende Eingabe übernehmen
   speichertGerade = true;
   try {
@@ -375,7 +377,7 @@ async function zeigeStart() {
 
 /* ---------- Arbeitsfläche ---------- */
 
-const REITER = { baum: "Stammbaum", personen: "Personen", medien: "Bilder & Dokumente", weiter: "Weiterforschen" };
+const REITER = { baum: "Stammbaum", personen: "Personen", artikel: "Artikel", medien: "Bilder & Dokumente", weiter: "Weiterforschen" };
 
 function zeigeWerk() {
   document.title = `${z.name} · Ahnenforschung`;
@@ -384,10 +386,12 @@ function zeigeWerk() {
       <div class="sb-leiste">
         <div class="sb-datei"><strong id="dateiname"></strong><span id="dateistand"></span></div>
         <nav class="sb-reiter" aria-label="Ansicht">${Object.entries(REITER).map(([schluessel, text]) => `<button data-reiter="${schluessel}">${esc(text)}</button>`).join("")}</nav>
-        <div class="sb-suche"><input type="search" id="suche" placeholder="Person suchen" aria-label="Person suchen" autocomplete="off"><div class="sb-treffer" id="treffer" hidden></div></div>
+        <div class="sb-suche"><input type="search" id="suche" placeholder="Person oder Artikel suchen" aria-label="Person oder Artikel suchen" autocomplete="off"><div class="sb-treffer" id="treffer" hidden></div></div>
         <button class="sb-knopf sb-knopf--haupt" id="speichern" data-tun="speichern">Speichern</button>
         <details class="sb-menue"><summary class="sb-knopf">Menü</summary><div>
           <button data-tun="speichern-unter">Speichern unter</button>
+          <button data-tun="stammdaten">Angaben zum Stammbaum<small>Titel, Bearbeitung, Beschreibung, Rechte</small></button>
+          <button data-tun="familienbuch">Familienbuch erstellen<small>Alle Biographien und Artikel mit Ahnenliste</small></button>
           <button data-tun="export">Als PDF oder HTML exportieren<small>Die aktuelle Darstellung oder den Teilbaum</small></button>
           <button data-tun="ged-alle">Als GEDCOM exportieren<small>Alle Personen, ohne Bilder und Dokumente</small></button>
           <button data-tun="ged-schutz">GEDCOM zum Weitergeben<small>Möglicherweise Lebende ohne Namen und Daten</small></button>
@@ -416,6 +420,7 @@ function zeigeAnsicht({ zentrieren = false } = {}) {
   document.querySelectorAll("[data-reiter]").forEach((k) => k.setAttribute("aria-pressed", String(k.dataset.reiter === z.ansicht)));
   if (z.ansicht === "baum") zeigeBaum(zentrieren);
   else if (z.ansicht === "medien") zeigeMedien();
+  else if (z.ansicht === "artikel") zeigeArtikel();
   else if (z.ansicht === "personen") zeigePersonen();
   else zeigeWeiter();
 }
@@ -497,7 +502,7 @@ async function exportieren() {
       <div data-nur="pdf html"><label class="sb-feld">Titel<input name="titel" value="${esc(`Stammbaum ${name}`)}" autocomplete="off"></label></div>
       <div data-nur="pdf">${z.form === "liste" ? '<p class="sb-leise" style="margin-top:10px">Die Ahnenliste wird auf A4-Seiten umbrochen.</p>' : `<label class="sb-feld">Papier<select name="papier">${Object.entries(PAPIER).map((o) => option(o, "plakat")).join("")}</select></label>`}</div>
       <div data-nur="pdf html"><label class="sb-feld">Stil<select name="stil">${Object.entries(STILE).map((o) => option(o, z.stil === "nacht" ? "papier" : z.stil)).join("")}</select></label></div>
-      <div data-nur="html"><label class="sb-haken"><input type="checkbox" name="notizen">Notizen und Quellen mitnehmen</label></div>
+      <div data-nur="html"><label class="sb-haken"><input type="checkbox" name="notizen">Biographien, Notizen und Quellen mitnehmen</label></div>
       <div>${lebend ? `<label class="sb-haken"><input type="checkbox" name="schutz">${mehrzahl(lebend, "möglicherweise lebende Person", "möglicherweise lebende Personen")} ohne Namen und Daten zeigen</label><p class="sb-leise" style="font-size:.86rem">Empfohlen, wenn du die Datei weitergibst oder veröffentlichst.</p>` : ""}</div>`,
     vorbereiten: (formular) => {
       const zeigen = () => formular.querySelectorAll("[data-nur]").forEach((b) => { b.hidden = !b.dataset.nur.split(" ").includes(formular.format.value); });
@@ -518,7 +523,7 @@ async function exportieren() {
     const kern = z.teil ?? z.mitte;
     const titel = wahl.schutz && z.baum.moeglicherweiseLebend(kern) && wahl.titel.includes(name) ? "Stammbaum" : wahl.titel.trim();
     if (wahl.format === "pdf") {
-      const { bytes, seiten } = await alsPdf(kopie, z, { stil: wahl.stil, papier: wahl.papier || "a4", titel });
+      const { bytes, seiten } = await alsPdf(kopie, z, { stil: wahl.stil, papier: wahl.papier || "a4", titel, meta: kopie.stammdaten() });
       herunterladen(bytes, `${stamm}-${z.form}.pdf`, "application/pdf");
       melden(`PDF erstellt, ${mehrzahl(seiten, "Seite", "Seiten")}.`);
     } else if (wahl.format === "html") {
@@ -534,6 +539,315 @@ async function exportieren() {
   } finally {
     kopie?.schliessen();
   }
+}
+
+/* ---------- Artikel und Biographien ---------- */
+
+const bildFuerText = (id) => bildadresse(id, "daten");
+const artikelDatum = (a) => (a.geaendert ? new Date(`${a.geaendert.replace(" ", "T")}Z`).toLocaleDateString("de-DE") : "");
+
+function artikelKarte(a) {
+  const bild = a.person_id ? portraet(a.person_id) : (() => { const b = verweise(a.text, "Bild")[0]; return b ? bildadresse(b, "vorschau") : ""; })();
+  return `<li><button class="sb-artikelkarte" data-artikel="${a.id}">${bild ? `<img src="${bild}" alt="">` : ""}<span><b>${esc(a.titel || "Ohne Titel")}</b><small>${esc([a.art, a.stand === "Entwurf" ? "Entwurf" : "", artikelDatum(a) && `geändert am ${artikelDatum(a)}`].filter(Boolean).join(", "))}</small><span>${esc(kurzfassung(z.baum, a)) || "Noch kein Text"}</span></span></button></li>`;
+}
+
+function zeigeArtikel() {
+  const flaeche = $("#ansicht");
+  const a = z.artikel && z.baum.artikel.get(z.artikel);
+  if (!a) { z.artikel = null; z.schreibt = false; }
+  if (a && z.schreibt) {
+    // Beim Schreiben nur die Vorschau erneuern, sonst springt der Cursor.
+    if ($(".sb-schreiben", flaeche)?.dataset.id === String(a.id)) { vorschau(); return; }
+    schreibansicht(flaeche, a);
+    return;
+  }
+  const oben = $(".sb-liste", flaeche)?.dataset.stelle === String(a?.id ?? "liste") ? $(".sb-liste", flaeche).scrollTop : 0;
+  if (a) {
+    flaeche.innerHTML = `<div class="sb-liste" data-stelle="${a.id}"><div class="sb-textleiste"><button class="sb-link" data-tun="artikel-liste">Alle Artikel</button><span></span><button class="sb-knopf" data-tun="artikel-schreiben">Bearbeiten</button><button class="sb-knopf" data-tun="artikel-export">Exportieren</button></div>
+      ${artikelSeite(z.baum, a, { bild: bildFuerText, portraet: a.person_id ? portraet(a.person_id) : "" })}</div>`;
+  } else {
+    const alle = [...z.baum.artikel.values()].sort((x, y) => (x.geaendert < y.geaendert ? 1 : -1));
+    const worte = [...new Set(alle.flatMap((x) => x.schlagworte.split(",").map((w) => w.trim()).filter(Boolean)))].sort((x, y) => x.localeCompare(y, "de"));
+    if (!worte.includes(z.schlagwort)) z.schlagwort = "";
+    const gezeigt = z.schlagwort ? alle.filter((x) => x.schlagworte.split(",").map((w) => w.trim()).includes(z.schlagwort)) : alle;
+    const p = z.gewaehlt && person(z.gewaehlt);
+    const hat = p && alle.some((x) => x.person_id === p.id);
+    flaeche.innerHTML = `<div class="sb-liste" data-stelle="liste"><h2>Biographien und Artikel</h2><p>Schreibe Lebensbilder zu einzelnen Personen oder freie Artikel, etwa über einen Ort, ein Haus oder ein Ereignis. Personen, Bilder und Quellen lassen sich im Text verlinken.</p>
+      <div class="sb-knoepfe">${p && !hat ? `<button class="sb-knopf sb-knopf--haupt" data-biographie="${p.id}">Biographie von ${esc(textKuerzen(vollname(p), 28))} schreiben</button>` : ""}<button class="sb-knopf" data-tun="artikel-neu">Neuer Artikel</button>${alle.length ? '<button class="sb-knopf" data-tun="familienbuch">Familienbuch erstellen</button>' : ""}</div>
+      ${worte.length ? `<div class="sb-knoepfe" role="group" aria-label="Schlagworte">${worte.map((w) => `<button class="sb-wort" data-schlagwort="${esc(w)}" aria-pressed="${w === z.schlagwort}">${esc(w)}</button>`).join("")}</div>` : ""}
+      ${gezeigt.length ? `<ul class="sb-artikelliste">${gezeigt.map(artikelKarte).join("")}</ul>` : ""}</div>`;
+  }
+  $(".sb-liste", flaeche).scrollTop = oben;
+}
+
+function schreibansicht(flaeche, a) {
+  const feld = (name, text, mehr = "") => `<label class="sb-feld">${text}<input data-tabelle="artikel" data-id="${a.id}" data-feld="${name}" value="${esc(a[name])}" autocomplete="off" ${mehr}></label>`;
+  const werkzeug = [["fett", "Fett", "Fett"], ["kursiv", "Kursiv", "Kursiv"], ["titel", "Überschrift", "Überschrift"], ["liste", "Liste", "Aufzählung"], ["zitat", "Zitat", "Zitat"], ["link", "Link", "Internetadresse verlinken"], ["person", "Person", "Person verlinken"], ["bild", "Bild", "Bild einfügen"], ["quelle", "Quelle", "Quelle als Fußnote"], ["artikel", "Artikel", "Anderen Artikel verlinken"]];
+  flaeche.innerHTML = `<div class="sb-schreiben" data-id="${a.id}">
+    <div class="sb-textleiste"><button class="sb-link" data-tun="artikel-liste">Alle Artikel</button><span></span><button class="sb-knopf sb-knopf--haupt" data-tun="artikel-lesen">Fertig</button></div>
+    ${feld("titel", "Titel")}
+    <div class="sb-schreibfelder">${auswahl("artikel", a.id, "art", "Art", a.art, ARTEN.filter((x) => a.person_id || x !== "Biographie").map((x) => [x, x]))}${auswahl("artikel", a.id, "stand", "Stand", a.stand, [["Entwurf", "Entwurf"], ["Fertig", "Fertig"]])}${feld("verfasser", "Verfasst von", 'list="verfasser"')}${feld("datum", "Datum")}${feld("schlagworte", "Schlagworte, mit Komma")}</div>
+    <div class="sb-schreibleiste" role="toolbar" aria-label="Text gestalten">${werkzeug.map(([w, t, h]) => `<button data-format="${w}" title="${h}">${t}</button>`).join("")}</div>
+    <div class="sb-schreibhilfe">${a.person_id ? `<button class="sb-link" data-tun="artikel-entwurf">Entwurf aus den Daten einsetzen</button><button class="sb-link" data-tun="artikel-zeit">Zeitgeschichte anhängen</button>` : ""}<button class="sb-link" data-tun="artikel-namen">Namen automatisch verlinken</button>${a.person_id ? '<button class="sb-link" data-tun="artikel-ki">Von einer KI ausformulieren lassen</button>' : ""}</div>
+    <div class="sb-schreibflaeche"><textarea id="artikeltext" data-tabelle="artikel" data-id="${a.id}" data-feld="text" aria-label="Text" placeholder="${a.person_id ? "Schreibe los oder lass dir oben einen Entwurf aus den eingetragenen Daten einsetzen." : "Schreibe los. Eine Leerzeile trennt Absätze."}">${esc(a.text)}</textarea><div class="sb-vorschau sb-text" aria-label="Vorschau"></div></div>
+    <datalist id="verfasser">${[...new Set([z.baum.stammdaten().bearbeitung, ...[...z.baum.artikel.values()].map((x) => x.verfasser)].filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join("")}</datalist>
+    <details class="sb-weitere"><summary>Weitere Metadaten</summary>${metablock("artikel", a.id)}</details>
+    <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--gefahr" data-tun="artikel-weg">Artikel löschen</button></div></div>`;
+  vorschau();
+}
+
+function vorschau() {
+  const feld = $("#artikeltext");
+  if (feld) $(".sb-vorschau").innerHTML = textZuHtml(z.baum, feld.value, { bild: bildFuerText }) || '<p class="sb-leise">Hier erscheint die Vorschau.</p>';
+}
+
+let textUhr;
+/** Übernimmt den Text beim Tippen, damit auch ein Absturz nichts kostet. */
+function textMerken() {
+  clearTimeout(textUhr);
+  const feld = $("#artikeltext");
+  const a = feld && z.baum?.artikel.get(Number(feld.dataset.id));
+  if (!a || a.text === feld.value) return;
+  z.baum.setzen("artikel", a.id, "text", feld.value);
+  geaendert({ blatt: true });
+}
+
+function textSetzen(neu, von = neu.length, bis = von) {
+  const feld = $("#artikeltext");
+  feld.value = neu;
+  feld.focus();
+  feld.setSelectionRange(von, bis);
+  textMerken();
+  vorschau();
+}
+
+/** Fügt an der Schreibmarke ein; Markierter Text wird umschlossen. */
+function einfuegenImText(vor, nach = "", ersatz = "") {
+  const feld = $("#artikeltext");
+  const [von, bis] = [feld.selectionStart, feld.selectionEnd];
+  const mitte = feld.value.slice(von, bis) || ersatz;
+  textSetzen(feld.value.slice(0, von) + vor + mitte + nach + feld.value.slice(bis), von + vor.length, von + vor.length + mitte.length);
+}
+
+function zeilenweise(zeichen) {
+  const feld = $("#artikeltext");
+  const von = feld.value.lastIndexOf("\n", feld.selectionStart - 1) + 1;
+  const bis = feld.selectionEnd;
+  const neu = (feld.value.slice(von, bis) || "").split("\n").map((t) => zeichen + t).join("\n");
+  textSetzen(feld.value.slice(0, von) + neu + feld.value.slice(bis), von + neu.length);
+}
+
+const sauber = (text) => text.replace(/[\[\]|\n]/g, " ").trim();
+
+async function textwerkzeug(art) {
+  const feld = $("#artikeltext");
+  if (art === "fett") return einfuegenImText("**", "**", "fetter Text");
+  if (art === "kursiv") return einfuegenImText("*", "*", "kursiver Text");
+  if (art === "titel") return zeilenweise("## ");
+  if (art === "liste") return zeilenweise("- ");
+  if (art === "zitat") return zeilenweise("> ");
+  const [von, bis] = [feld.selectionStart, feld.selectionEnd];
+  const markiert = feld.value.slice(von, bis);
+  const a = z.baum.artikel.get(Number(feld.dataset.id));
+  const setzen = (text) => { feld.setSelectionRange(von, bis); const neu = feld.value.slice(0, von) + text + feld.value.slice(bis); textSetzen(neu, von + text.length); };
+  if (art === "link") {
+    const w = await fragen({ titel: "Internetadresse verlinken", knopf: "Einfügen", inhalt: `<label class="sb-feld">Adresse<input name="url" type="url" placeholder="https://" autofocus></label><label class="sb-feld">Linktext<input name="text" value="${esc(markiert)}"></label>`, senden: (x) => { if (!/^https?:\/\/\S+$/i.test(x.url.trim())) throw new Error("Die Adresse muss mit https:// oder http:// beginnen."); return x; } });
+    if (w) setzen(`[${sauber(w.text) || w.url.trim()}](${w.url.trim().replace(/\)/g, "%29")})`);
+  } else if (art === "person") {
+    const w = await fragen({ titel: "Person verlinken", knopf: "Einfügen", inhalt: `<label class="sb-feld">Person<input name="wer" list="alleNamen" autocomplete="off" placeholder="Namen eintippen und auswählen" autofocus></label><label class="sb-feld">Text im Artikel, falls anders<input name="text" value="${esc(markiert)}"></label>`, senden: (x) => { const nr = nummerAusListe(x.wer); if (!nr) throw new Error("Wähle eine Person aus der Vorschlagsliste."); return { nr, text: x.text }; } });
+    if (w) setzen(`[[Person ${w.nr}|${sauber(w.text) || sauber(vollname(person(w.nr)))}]]`);
+  } else {
+    const angebot = {
+      bild: () => [...z.baum.medien.values()].sort((x, y) => y.personen.includes(a.person_id) - x.personen.includes(a.person_id)).map((m) => [m.id, mediumTitel(m)]),
+      quelle: () => [...z.baum.quellen.values()].sort((x, y) => (y.person_id === a.person_id) - (x.person_id === a.person_id)).map((q) => [q.id, `${[q.titel || "Quelle ohne Titel", q.fundstelle].filter(Boolean).join(", ")} (${vollname(person(q.person_id))})`]),
+      artikel: () => [...z.baum.artikel.values()].filter((x) => x.id !== a.id).map((x) => [x.id, x.titel || "Ohne Titel"])
+    }[art]();
+    const text = { bild: ["Bild einfügen", "Noch keine Bilder im Stammbaum. Füge sie zuerst im Personenblatt hinzu."], quelle: ["Quelle als Fußnote einfügen", "Noch keine Quellen eingetragen. Lege sie zuerst im Personenblatt an."], artikel: ["Artikel verlinken", "Es gibt noch keinen anderen Artikel."] }[art];
+    if (!angebot.length) { melden(text[1]); return; }
+    const w = await fragen({ titel: text[0], knopf: "Einfügen", inhalt: `<label class="sb-feld">Auswahl<select name="id" autofocus>${angebot.slice(0, 1500).map(([id, t]) => `<option value="${id}">${esc(textKuerzen(t, 90))}</option>`).join("")}</select></label>${art === "bild" ? '<label class="sb-feld">Bildunterschrift, falls anders<input name="text"></label>' : ""}`, senden: (x) => x });
+    if (!w) return;
+    if (art === "bild") setzen(`${von && !feld.value.slice(0, von).endsWith("\n\n") ? "\n\n" : ""}[[Bild ${w.id}|${sauber(w.text) || sauber(mediumTitel(z.baum.medien.get(Number(w.id))))}]]\n\n`);
+    else if (art === "quelle") { feld.setSelectionRange(bis, bis); textSetzen(`${feld.value.slice(0, bis)}[[Quelle ${w.id}]]${feld.value.slice(bis)}`, bis + `[[Quelle ${w.id}]]`.length); }
+    else setzen(`[[Artikel ${w.id}|${sauber(markiert) || sauber(z.baum.artikel.get(Number(w.id)).titel || "Artikel")}]]`);
+  }
+}
+
+function artikelOeffnen(id, schreiben = false) {
+  textMerken();
+  Object.assign(z, { ansicht: "artikel", artikel: id, schreibt: schreiben });
+  document.body.classList.remove("blatt-offen");
+  $("#ansicht").replaceChildren();
+  zeigeAnsicht();
+}
+
+function biographieSchreiben(id) {
+  const vorhanden = [...z.baum.artikel.values()].find((a) => a.person_id === id);
+  const nr = vorhanden?.id ?? z.baum.einfuegen("artikel", { person_id: id, art: "Biographie", titel: langname(person(id)), verfasser: z.baum.stammdaten().bearbeitung || "" });
+  if (!vorhanden) geaendert({ blatt: true });
+  artikelOeffnen(nr, true);
+}
+
+async function artikelNeu() {
+  const w = await fragen({ titel: "Neuer Artikel", knopf: "Anlegen", inhalt: `<label class="sb-feld">Titel<input name="titel" autocomplete="off" autofocus></label><label class="sb-feld">Art<select name="art">${ARTEN.filter((x) => x !== "Biographie").map((x) => `<option>${x}</option>`).join("")}</select></label>`, senden: (x) => { if (!x.titel.trim()) throw new Error("Gib dem Artikel einen Titel."); return x; } });
+  if (!w) return;
+  const id = z.baum.einfuegen("artikel", { art: w.art, titel: w.titel.trim(), verfasser: z.baum.stammdaten().bearbeitung || "" });
+  geaendert();
+  artikelOeffnen(id, true);
+}
+
+async function kiText() {
+  const a = z.baum.artikel.get(z.artikel);
+  if (z.baum.moeglicherweiseLebend(a.person_id)) { melden("Diese Person lebt möglicherweise noch. Ihre Daten gibt die Seite nicht in einen KI-Auftrag."); return; }
+  textMerken();
+  const warten = fragen({
+    titel: "Von einer KI ausformulieren lassen", knopf: "Text übernehmen", breit: true,
+    inhalt: `<p>Kopiere den Auftrag in ein KI-Programm deiner Wahl und füge die Antwort unten ein. Die Seite selbst sendet nichts.</p>
+      <label class="sb-feld">1. Auftrag, du kannst ihn vorher anpassen<textarea id="kiText" rows="9">${esc(kiBiographie(z.baum, a))}</textarea></label>
+      <p class="sb-leise">Darin können auch Namen von Kindern oder Partnern stehen, die noch leben. Lies ihn vor dem Kopieren durch.</p>
+      <div class="sb-knoepfe"><button type="button" class="sb-knopf" id="kiKopieren">Auftrag kopieren</button></div>
+      <label class="sb-feld">2. Antwort der KI<textarea name="antwort" rows="7"></textarea></label>
+      <p class="sb-leise">Der bisherige Text wird ersetzt. Vergleiche das Ergebnis mit deinen Daten, denn eine KI kann trotz Verbot etwas dazuerfinden.</p>`,
+    senden: ({ antwort }) => { if (antwort.trim().length < 20) throw new Error("Füge zuerst die Antwort ein."); return antwort.trim(); }
+  });
+  kopierknopf();
+  const text = await warten;
+  if (text) textErsetzen(text, "Der Text der KI ist eingesetzt.");
+}
+
+/** Ersetzt den ganzen Text und bietet den alten wieder an. */
+function textErsetzen(neu, meldung) {
+  const alt = $("#artikeltext").value;
+  const id = z.artikel;
+  textSetzen(neu, 0);
+  if (alt.trim()) melden(meldung, { text: "Rückgängig", tun: () => { if (z.artikel === id && $("#artikeltext")) textSetzen(alt); } });
+}
+
+async function textExport(art) {
+  textMerken();
+  const a = art === "artikel" ? z.baum.artikel.get(z.artikel) : null;
+  if (!a && !z.baum.artikel.size && !z.mitte) return;
+  const stammdaten = z.baum.stammdaten();
+  const betroffen = [...z.baum.personen.keys()].filter((id) => z.baum.moeglicherweiseLebend(id));
+  const nennt = a ? betroffen.filter((id) => id === a.person_id || verweise(a.text, "Person").includes(id)) : betroffen;
+  const w = await fragen({
+    titel: a ? "Artikel exportieren" : "Familienbuch erstellen", knopf: "Exportieren",
+    inhalt: `${a ? "" : `<p>Alle ${mehrzahl(z.baum.artikel.size, "Biographie oder Artikel", "Biographien und Artikel")} in der Reihenfolge der Ahnen, danach die Ahnenliste.</p><label class="sb-feld">Titel<input name="titel" value="${esc(stammdaten.titel || `Familienbuch ${z.mitte ? vollname(person(z.mitte)) : ""}`)}"></label>`}
+      <label class="sb-feld">Format<select name="format"><option value="pdf">PDF</option><option value="html">HTML-Seite</option>${a ? '<option value="md">Markdown-Text</option>' : ""}</select></label>
+      <label class="sb-feld">Stil<select name="stil">${Object.entries(STILE).map(([k, t]) => `<option value="${k}"${k === (z.stil === "nacht" ? "papier" : z.stil) ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      ${nennt.length ? (a ? `<p class="sb-warnung">Der Artikel nennt ${mehrzahl(nennt.length, "möglicherweise lebende Person", "möglicherweise lebende Personen")}. Frage vor einer Veröffentlichung nach.</p>` : `<label class="sb-haken"><input type="checkbox" name="schutz">${mehrzahl(nennt.length, "möglicherweise lebende Person", "möglicherweise lebende Personen")} schützen</label><p class="sb-leise" style="font-size:.86rem">Ihre Daten und alle Texte, die sie nennen, bleiben dann draußen.</p>`) : ""}`,
+    senden: (x) => x
+  });
+  if (!w) return;
+  const name = (t) => t.toLowerCase().replace(/[^\p{L}\d]+/gu, "-").replace(/^-|-$/g, "") || "text";
+  if (w.format === "md") {
+    herunterladen(`# ${a.titel}\n\n${a.text}\n`, `${name(a.titel)}.md`, "text/markdown;charset=utf-8");
+    melden("Markdown-Datei erstellt.");
+    return;
+  }
+  melden("Der Export wird erstellt …");
+  await new Promise((ok) => setTimeout(ok, 30));
+  let kopie;
+  try {
+    kopie = exportkopie(await sqlBereit(), z.baum, { lebendeSchuetzen: Boolean(w.schutz) });
+    const titel = a ? a.titel : w.titel.trim() || "Familienbuch";
+    const inhalt = a ? await artikelInhalt(kopie, kopie.artikel.get(a.id)) : await buchInhalt(kopie, z, { titel, folge: [...vorfahrenAbstand(kopie, z.mitte).keys()] });
+    const meta = { ...stammdaten, ...(a?.verfasser ? { bearbeitung: a.verfasser } : {}) };
+    if (w.format === "pdf") {
+      const { bytes, seiten } = await alsPdf(kopie, z, { stil: w.stil, titel, meta, inhalt });
+      herunterladen(bytes, `${name(titel)}.pdf`, "application/pdf");
+      melden(`PDF erstellt, ${mehrzahl(seiten, "Seite", "Seiten")}.`);
+    } else {
+      herunterladen(await textAlsHtml({ inhalt, titel, meta, stil: w.stil }), `${name(titel)}.html`, "text/html;charset=utf-8");
+      melden("HTML-Seite erstellt.");
+    }
+  } catch (fehler) {
+    console.error(fehler);
+    melden(`Export nicht möglich: ${fehler.message}`);
+  } finally { kopie?.schliessen(); }
+}
+
+/* ---------- Metadaten ---------- */
+
+const METAFELDER = {
+  person: ["Konfession", "Rufname", "Titel", "Ausbildung", "Militärdienst", "Wohnort", "Auszeichnung", "Mitgliedschaft", "Nationalität", "Todesursache", "GND", "Wikidata"],
+  medium: ["Urheber", "Rechte", "Aufnahmeort", "Archiv", "Signatur", "Original bei", "Maße", "Rückseite"],
+  quelle: ["Archiv", "Bestand", "Zugriff am", "Sprache", "Schrift", "Rechte", "Film-Nr."],
+  artikel: ["Ort", "Zeitraum", "Rechte", "Anlass", "Veröffentlicht in", "Sprache"]
+};
+
+function metablock(objekt, id) {
+  const zeilen = z.baum.metadaten(objekt, id);
+  return `<div class="sb-meta" data-meta="${objekt}-${id}">${zeilen.map((m) => `<div class="sb-metazeile"><input data-tabelle="metadatum" data-id="${m.id}" data-feld="feld" value="${esc(m.feld)}" list="metafelder-${objekt}" aria-label="Bezeichnung" placeholder="Bezeichnung" autocomplete="off"><input data-tabelle="metadatum" data-id="${m.id}" data-feld="wert" value="${esc(m.wert)}" aria-label="${esc(m.feld || "Wert")}" placeholder="Wert" autocomplete="off"><button type="button" class="sb-loesen" data-meta-weg="${m.id}" aria-label="${esc(m.feld || "Zeile")} entfernen">✕</button></div>`).join("")}
+    <button type="button" class="sb-link" data-meta-neu="${objekt}-${id}">Angabe hinzufügen</button><datalist id="metafelder-${objekt}">${[...new Set([...METAFELDER[objekt], ...eigeneFelder(objekt)])].map((f) => `<option value="${esc(f)}">`).join("")}</datalist></div>`;
+}
+const eigeneFelder = (objekt) => z.baum.q("SELECT DISTINCT feld FROM metadatum WHERE objekt = ? AND feld <> '' LIMIT 100", [objekt]).map((m) => m.feld);
+
+/** Baut nur den betroffenen Block neu, damit Fokus und Scrollstand bleiben. */
+function metaErneuern(objekt, id, fokus) {
+  z.baum.laden();
+  document.querySelectorAll(`[data-meta="${objekt}-${id}"]`).forEach((b) => { b.outerHTML = metablock(objekt, id); });
+  geaendert();
+  if (fokus) $(`[data-meta="${objekt}-${id}"] [data-id="${fokus}"]`)?.focus();
+}
+
+/** Behandelt Klicks auf Metadaten im Blatt, im Editor und im Bilddialog. */
+function metaKlick(d) {
+  if (d.metaNeu) {
+    const [objekt, id] = d.metaNeu.split("-");
+    metaErneuern(objekt, Number(id), z.baum.einfuegen("metadatum", { objekt, objekt_id: Number(id) }));
+    return true;
+  }
+  if (d.metaWeg) {
+    const m = z.baum.q("SELECT * FROM metadatum WHERE id = ?", [Number(d.metaWeg)])[0];
+    z.baum.loeschen("metadatum", m.id);
+    metaErneuern(m.objekt, m.objekt_id);
+    return true;
+  }
+  return false;
+}
+
+async function stammdatenBearbeiten() {
+  const m = z.baum.stammdaten();
+  const w = await fragen({
+    titel: "Angaben zum Stammbaum", knopf: "Übernehmen",
+    inhalt: `<p class="sb-leise">Diese Angaben stehen in deiner Datei und erscheinen in Exporten.</p>
+      <label class="sb-feld">Titel<input name="titel" value="${esc(m.titel || "")}" placeholder="z. B. Familie Mustermann aus Naumburg" autofocus></label>
+      <label class="sb-feld">Bearbeitet von<input name="bearbeitung" value="${esc(m.bearbeitung || "")}"></label>
+      <label class="sb-feld">Beschreibung<textarea name="beschreibung">${esc(m.beschreibung || "")}</textarea></label>
+      <label class="sb-feld">Rechte und Weitergabe<input name="rechte" value="${esc(m.rechte || "")}" placeholder="z. B. Nur für die Familie oder CC BY 4.0" list="rechte"></label><datalist id="rechte"><option value="Nur für die Familie"><option value="CC BY 4.0"><option value="CC BY-SA 4.0"><option value="Alle Rechte vorbehalten"></datalist>`,
+    senden: (x) => x
+  });
+  if (!w) return;
+  z.baum.setInfo("stammdaten", JSON.stringify(Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))));
+  geaendert();
+}
+
+/** Aufnahmezeit und Kamera aus den EXIF-Daten eines JPEG. Standortdaten werden bewusst nicht ausgelesen. */
+function exifLesen(b) {
+  try {
+    const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (d.getUint16(0) !== 0xffd8) return {};
+    let o = 2;
+    while (o < b.length - 10 && d.getUint16(o) !== 0xffe1) { if (d.getUint8(o) !== 0xff) return {}; o += 2 + d.getUint16(o + 2); }
+    if (d.getUint32(o + 4) !== 0x45786966) return {};
+    const t = o + 10;
+    const le = d.getUint16(t) === 0x4949;
+    const lesen = (start, marken) => {
+      const e = {};
+      for (let i = 0; i < d.getUint16(t + start, le); i++) {
+        const p = t + start + 2 + i * 12;
+        const name = marken[d.getUint16(p, le)];
+        if (!name) continue;
+        const n = d.getUint32(p + 4, le);
+        e[name] = d.getUint16(p + 2, le) === 2 ? new TextDecoder("latin1").decode(b.subarray(n > 4 ? t + d.getUint32(p + 8, le) : p + 8, (n > 4 ? t + d.getUint32(p + 8, le) : p + 8) + n)).replace(/\0.*$/s, "").trim() : d.getUint32(p + 8, le);
+      }
+      return e;
+    };
+    const haupt = lesen(d.getUint32(t + 4, le), { 0x010f: "marke", 0x0110: "modell", 0x8769: "mehr", 0x013b: "urheber" });
+    const mehr = haupt.mehr ? lesen(haupt.mehr, { 0x9003: "zeit" }) : {};
+    const z2 = mehr.zeit?.match(/^(\d{4}):(\d\d):(\d\d)/);
+    return { "Digital aufgenommen": z2 && z2[1] !== "0000" ? `${z2[3]}.${z2[2]}.${z2[1]}` : "", Kamera: [haupt.modell?.startsWith(haupt.marke) ? "" : haupt.marke, haupt.modell].filter(Boolean).join(" "), Urheber: haupt.urheber || "" };
+  } catch { return {}; }
 }
 
 /* ---------- Bilder und Dokumente ---------- */
@@ -602,9 +916,11 @@ async function anhaengen(dateien, quelleId = null) {
     let typ = datei.type || (/\.pdf$/i.test(datei.name) ? "application/pdf" : "");
     let name = datei.name;
     let vorschau = null;
+    const exif = typ === "image/jpeg" ? exifLesen(daten) : {};
     if (BILDTYPEN.includes(typ)) {
       try {
         const bild = await createImageBitmap(datei);
+        exif.Bildgröße = `${bild.width} × ${bild.height} Pixel`;
         if (verkleinern && typ !== "image/gif" && datei.size > 3 * 1048576) {
           const klein = await skalieren(bild, 3000, 0.88);
           if (klein.length < daten.length) { daten = klein; typ = "image/jpeg"; name = name.replace(/\.[^.]+$/, "") + ".jpg"; }
@@ -613,11 +929,15 @@ async function anhaengen(dateien, quelleId = null) {
         bild.close();
       } catch { /* Beschädigtes Bild: als Datei behalten, nur ohne Vorschau. */ }
     }
-    neu.push({ titel: datei.name.replace(/\.[^.]+$/, ""), dateiname: name, typ, daten, vorschau, quelle_id: quelleId });
+    neu.push({ titel: datei.name.replace(/\.[^.]+$/, ""), dateiname: name, typ, daten, vorschau, quelle_id: quelleId, exif });
   }
   if (z.baum !== baum || !baum.personen.has(personId)) return;
   if (neu.length) {
-    const ids = baum.transaktion(() => neu.map((m) => baum.mediumAnlegen(personId, m)));
+    const ids = baum.transaktion(() => neu.map(({ exif, ...m }) => {
+      const id = baum.mediumAnlegen(personId, m);
+      for (const [feld, wert] of Object.entries(exif)) if (wert) baum.einfuegen("metadatum", { objekt: "medium", objekt_id: id, feld, wert });
+      return id;
+    }));
     const erstesBild = ids.find((id) => baum.medien.get(id).hat_vorschau);
     if (erstesBild && !quelleId && !baum.portraetVon.has(personId) && neu.length === 1) {
       geaendert({ blatt: true });
@@ -653,6 +973,7 @@ function mediumZeigen(id) {
       <p class="sb-feld" style="margin-top:14px;color:var(--leise)">Zugeordnete Personen</p>
       ${m.personen.map((p) => `<div class="sb-zeile"><span>${esc(vollname(person(p)))}</span><span>${m.hat_vorschau ? `<button class="sb-loesen" data-portraet="${p}">${z.baum.portraetVon.get(p) === id ? "Porträt entfernen" : "Als Porträt"}</button>` : ""}${m.personen.length > 1 ? `<button class="sb-loesen" data-ab="${p}">Entfernen</button>` : ""}</span></div>`).join("")}
       ${andere.length ? `<label class="sb-feld">Weitere Person zuordnen<input data-m="person" list="medienpersonen" autocomplete="off" placeholder="Namen eintippen und auswählen"></label><datalist id="medienpersonen">${andere.slice(0, 3000).map((p) => `<option value="${esc(listenname(p))}">`).join("")}</datalist>` : ""}
+      <p class="sb-feld" style="margin-top:14px;color:var(--leise)">Metadaten</p>${metablock("medium", id)}
       <div class="sb-dialog__fuss"><button class="sb-knopf sb-knopf--gefahr" data-mtun="weg">Löschen</button>${m.typ === "application/pdf" ? '<button class="sb-knopf" data-mtun="ansehen">In neuem Tab öffnen</button>' : ""}<button class="sb-knopf" data-mtun="laden">Herunterladen</button><button class="sb-knopf sb-knopf--haupt" data-mtun="zu">Fertig</button></div>
     </div></div>`;
   dialog.onclose = null;
@@ -673,6 +994,7 @@ dialog.addEventListener("input", (ereignis) => {
 dialog.addEventListener("change", (ereignis) => {
   const feld = ereignis.target;
   const id = Number(feld.closest(".sb-medium")?.dataset.id);
+  if (id && feld.dataset.tabelle === "metadatum") { z.baum.setzen("metadatum", Number(feld.dataset.id), feld.dataset.feld, feld.value.trim()); geaendert(); return; }
   if (!id || !feld.dataset.m) return;
   if (feld.dataset.m === "person") {
     const nr = nummerAusListe(feld.value);
@@ -693,6 +1015,7 @@ dialog.addEventListener("click", (ereignis) => {
   if (!id) return;
   const m = z.baum.medien.get(id);
   const d = knopf.dataset;
+  if (metaKlick(d)) return;
   if (d.portraet) { z.baum.portraetSetzen(Number(d.portraet), z.baum.portraetVon.get(Number(d.portraet)) === id ? null : id); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.ab) { z.baum.mediumLoesen(id, Number(d.ab)); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.mtun === "zu") dialog.close();
@@ -774,6 +1097,13 @@ const fragezeile = (f) => `<div class="sb-frageblock"><div class="sb-frage${f.er
 
 const ablehnungen = () => { try { const l = JSON.parse(z.baum.info("abgelehnt") || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
 
+function kopierknopf() {
+  $("#kiKopieren").addEventListener("click", async (e) => {
+    const feld = $("#kiText");
+    try { await navigator.clipboard.writeText(feld.value); e.target.textContent = "Kopiert"; } catch { feld.select(); e.target.textContent = "Markiert, bitte mit Strg+C kopieren"; }
+  });
+}
+
 async function kiDialog() {
   const alle = [...vorfahrenAbstand(z.baum, z.mitte).keys()];
   const nurPerson = z.vorschlagFuer === "person";
@@ -794,10 +1124,7 @@ async function kiDialog() {
       return liste;
     }
   });
-  $("#kiKopieren").addEventListener("click", async (e) => {
-    const feld = $("#kiText");
-    try { await navigator.clipboard.writeText(feld.value); e.target.textContent = "Kopiert"; } catch { feld.select(); e.target.textContent = "Markiert, bitte mit Strg+C kopieren"; }
-  });
+  kopierknopf();
   const liste = await warten;
   if (!liste) return;
   z.baum.transaktion(() => liste.forEach((f) => z.baum.einfuegen("frage", f)));
@@ -824,6 +1151,7 @@ function quellenblock(q) {
     <div class="sb-paar">${eingabe("quelle", q.id, "fundstelle", "Signatur, Seite, Nr.", q.fundstelle)}${auswahl("quelle", q.id, "bezug", "Belegt", q.bezug, BEZUEGE.map((b) => [b, b || "Allgemein"]))}</div>
     ${eingabe("quelle", q.id, "url", "Internetadresse", q.url, 'type="url" placeholder="https://"')}
     <label class="sb-feld">Wortlaut oder Abschrift<textarea data-tabelle="quelle" data-id="${q.id}" data-feld="wortlaut">${esc(q.wortlaut)}</textarea></label>
+    <details class="sb-weitere"><summary>Weitere Metadaten</summary>${metablock("quelle", q.id)}</details>
     ${scans.length ? `<div class="sb-kacheln">${scans.map((m) => kachel(m.id)).join("")}</div>` : ""}
     <div class="sb-knoepfe"><button class="sb-knopf" data-scan="${q.id}">Scan hinzufügen</button></div>
     <div class="sb-zeile">${adresse || "<span></span>"}<button class="sb-loesen" data-weg="quelle" data-id="${q.id}">Quelle löschen</button></div></details>`;
@@ -867,6 +1195,8 @@ function zeigeBlatt() {
   const datumOrt = (feld, text) => `<div class="sb-paar sb-paar--ort">${eingabe("person", p.id, `${feld}_datum`, text, p[`${feld}_datum`])}${eingabe("person", p.id, `${feld}_ort`, "Ort", p[`${feld}_ort`])}</div>`;
   const warnung = warnkasten(p.id);
   const plaetze = z.baum.elternplaetze(p.id);
+  const bio = [...z.baum.artikel.values()].find((a) => a.person_id === p.id);
+  const erwaehnt = [...z.baum.artikel.values()].filter((a) => a.person_id !== p.id && verweise(a.text, "Person").includes(p.id));
   const bezug = z.mitte && z.mitte !== p.id ? verwandtschaft(z.baum, z.mitte, p.id) : null;
   const schaetzung = geburtSchaetzen(z.baum, p.id);
 
@@ -883,6 +1213,10 @@ function zeigeBlatt() {
     <label class="sb-haken"><input type="checkbox" data-tabelle="person" data-id="${p.id}" data-feld="verstorben"${p.verstorben ? " checked" : ""}>Verstorben, auch wenn das Datum fehlt</label>
     <p class="sb-leise" style="margin-top:8px;font-size:.86rem">Ungenaue Angaben sind erlaubt: „um 1780“, „vor 1802“, „zwischen 1810 und 1815“.</p>
     <div style="margin-top:10px">${eingabe("person", p.id, "beruf", "Beruf, Stand", p.beruf)}</div>
+    <h3>Biographie</h3>
+    ${bio ? `<p>${esc(kurzfassung(z.baum, bio, 220)) || '<span class="sb-leise">Noch kein Text.</span>'}</p><div class="sb-knoepfe"><button class="sb-knopf" data-artikel="${bio.id}">Lesen</button><button class="sb-knopf" data-biographie="${p.id}">Bearbeiten</button></div>` : `<div class="sb-knoepfe"><button class="sb-knopf" data-biographie="${p.id}">Biographie schreiben</button></div>`}
+    ${erwaehnt.length ? `<p class="sb-leise" style="margin-top:10px">Kommt vor in</p>${erwaehnt.map((a) => `<div><button class="sb-link" data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}</button></div>`).join("")}` : ""}
+    <h3>Weitere Angaben</h3>${metablock("person", p.id)}
     <h3>Familie</h3>
     <dl class="sb-verwandt">
       ${eltern.length ? `<dt>Eltern</dt>${eltern.map((e) => `<dd class="sb-zeile"><span>${link(e.id, artText(e.art))}</span><button class="sb-loesen" data-loese="${p.id}-${e.id}">Verbindung lösen</button></dd>`).join("")}` : ""}
@@ -904,6 +1238,7 @@ function zeigeBlatt() {
     <form class="sb-frageform" data-form="frage"><input name="text" aria-label="Neue Frage" placeholder="Was willst du noch klären?" autocomplete="off"><button class="sb-knopf">Notieren</button></form>
     <h3>Notizen</h3>
     <label class="sb-feld">Alles, was sonst wichtig ist<textarea data-tabelle="person" data-id="${p.id}" data-feld="notiz">${esc(p.notiz)}</textarea></label>
+    ${p.geaendert ? `<p class="sb-leise" style="margin-top:18px;font-size:.84rem">Angelegt am ${new Date(`${(p.angelegt || p.geaendert).replace(" ", "T")}Z`).toLocaleDateString("de-DE")}, zuletzt geändert am ${new Date(`${p.geaendert.replace(" ", "T")}Z`).toLocaleDateString("de-DE")}</p>` : ""}
     <div class="sb-knoepfe" style="margin-top:28px"><button class="sb-knopf sb-knopf--gefahr" data-tun="person-weg">Person löschen</button></div>`;
   blatt.querySelectorAll("details[data-quelle]").forEach((d) => { d.open = offeneQuellen.has(Number(d.dataset.quelle)); });
   blatt.scrollTop = oben;
@@ -927,7 +1262,7 @@ function waehlen(id, { zeigen = false } = {}) {
   z.gewaehlt = id;
   zeigeBlatt();
   document.body.classList.add("blatt-offen");
-  if (z.ansicht === "medien" || (z.ansicht === "weiter" && z.vorschlagFuer === "person")) zeigeAnsicht();
+  if (z.ansicht === "medien" || (z.ansicht === "artikel" && !z.artikel) || (z.ansicht === "weiter" && z.vorschlagFuer === "person")) zeigeAnsicht();
   if (z.ansicht !== "baum") return;
   document.querySelectorAll(".sb-baum [data-person]").forEach((k) => k.classList.toggle("ist-gewaehlt", Number(k.dataset.person) === id));
   if (zeigen) $(`.sb-baum [data-person="${id}"]`)?.scrollIntoView({ block: "center", inline: "center" });
@@ -1095,6 +1430,17 @@ const AKTIONEN = {
   },
   "person-weg": personLoeschen,
   export: exportieren,
+  stammdaten: stammdatenBearbeiten, familienbuch: () => textExport("buch"), "artikel-export": () => textExport("artikel"), "artikel-neu": artikelNeu,
+  "artikel-liste": () => artikelOeffnen(null), "artikel-schreiben": () => artikelOeffnen(z.artikel, true), "artikel-lesen": () => artikelOeffnen(z.artikel),
+  "artikel-weg": () => { const id = z.artikel; const name = z.baum.artikel.get(id).titel || "Der Artikel"; textMerken(); Object.assign(z, { artikel: null, schreibt: false }); mitRueckweg(`„${name}“ gelöscht.`, () => z.baum.loeschen("artikel", id)); },
+  "artikel-entwurf": () => { const a = z.baum.artikel.get(z.artikel); textErsetzen(entwurf(z.baum, a.person_id), "Der Entwurf ersetzt den bisherigen Text."); },
+  "artikel-zeit": () => {
+    const text = zeitgeschichte(z.baum, z.baum.artikel.get(z.artikel).person_id);
+    if (!text) melden("Dafür fehlt ein Geburtsjahr, oder in die Lebenszeit fällt keines der hinterlegten Ereignisse.");
+    else textSetzen(`${$("#artikeltext").value.trimEnd()}\n\n${text}`);
+  },
+  "artikel-namen": () => { const { text, anzahl } = namenVerknuepfen(z.baum, $("#artikeltext").value, z.baum.artikel.get(z.artikel).person_id); if (anzahl) textSetzen(text); melden(anzahl ? `${mehrzahl(anzahl, "Name", "Namen")} verlinkt.` : "Keine weiteren eindeutigen Namen gefunden."); },
+  "artikel-ki": kiText,
   teil: () => { z.teil = z.gewaehlt; z.zu.clear(); teilZeigen(); },
   "teil-ende": () => { z.teil = null; teilZeigen(); },
   "anordnung-weg": () => mitRueckweg("Die automatische Anordnung ist wiederhergestellt.", () => z.baum.db.run("DELETE FROM info WHERE schluessel = ?", [anordnungsname()])),
@@ -1107,12 +1453,17 @@ const AKTIONEN = {
 let geradeGezogen = false;
 app.addEventListener("click", (ereignis) => {
   if (geradeGezogen) return;
-  const ziel = ereignis.target.closest("button, .sb-sektor");
+  const ziel = ereignis.target.closest("button, .sb-sektor, img[data-medium]");
   if (!ziel) return;
   const d = ziel.dataset;
   if (ziel.closest(".sb-menue")) ziel.closest(".sb-menue").open = false;
+  if (metaKlick(d)) return;
   if (d.tun) AKTIONEN[d.tun]();
-  else if (d.reiter) { z.ansicht = d.reiter; zeigeAnsicht({ zentrieren: true }); }
+  else if (d.format) textwerkzeug(d.format);
+  else if (d.biographie) biographieSchreiben(Number(d.biographie));
+  else if (d.artikel) { if (ziel.closest("#treffer")) { $("#treffer").hidden = true; $("#suche").value = ""; } artikelOeffnen(Number(d.artikel)); }
+  else if (d.schlagwort) { z.schlagwort = z.schlagwort === d.schlagwort ? "" : d.schlagwort; zeigeArtikel(); }
+  else if (d.reiter) { textMerken(); if (d.reiter === "artikel") Object.assign(z, { artikel: null, schreibt: false }); z.ansicht = d.reiter; zeigeAnsicht({ zentrieren: true }); }
   else if (d.formWahl) { z.form = d.formWahl; z.zoom = 1; z.baum.setInfo("darstellung", z.form); geaendert(); zeigeBaum(true); if (["faecher", "kreis", "sanduhr", "klassisch", "familie", "orte"].includes(z.form)) zoomen(0); }
   else if (d.falt) { z.zu.has(d.falt) ? z.zu.delete(d.falt) : z.zu.add(d.falt); zeigeBaum(); }
   else if (d.vereine) vereinen(...d.vereine.split("-").map(Number));
@@ -1164,6 +1515,7 @@ app.addEventListener("change", (ereignis) => {
   if (feld.id === "vorschlagFuer") { z.vorschlagFuer = feld.value; z.vorschlaege = 8; zeigeWeiter(); return; }
   if (d.frage) { z.baum.setzen("frage", Number(d.frage), "erledigt", feld.checked ? 1 : 0); geaendert({ blatt: true }); return; }
   if (!d.feld) return;
+  if (feld.id === "artikeltext") { textMerken(); return; }
   const wert = feld.type === "checkbox" ? (feld.checked ? 1 : 0) : feld.value.trim();
   z.baum.setzen(d.tabelle, Number(d.id), d.feld, wert);
   // Art und Ende einer Beziehung ändern, welche Felder das Blatt zeigt.
@@ -1187,16 +1539,18 @@ app.addEventListener("submit", (ereignis) => {
 });
 
 app.addEventListener("input", (ereignis) => {
+  if (ereignis.target.id === "artikeltext") { vorschau(); clearTimeout(textUhr); textUhr = setTimeout(textMerken, 600); return; }
   if (ereignis.target.id !== "suche") return;
   const worte = ereignis.target.value.toLowerCase().split(/\s+/).filter(Boolean);
   const liste = $("#treffer");
   liste.hidden = !worte.length;
   if (!worte.length) return;
   const treffer = [...z.baum.personen.values()].filter((p) => {
-    const text = `${p.vorname} ${p.nachname} ${p.ehename} ${p.geburt_datum} ${p.geburt_ort} ${p.tod_datum} ${p.tod_ort} ${p.beruf}`.toLowerCase();
+    const text = `${p.vorname} ${p.nachname} ${p.ehename} ${p.geburt_datum} ${p.geburt_ort} ${p.tod_datum} ${p.tod_ort} ${p.beruf} ${z.baum.metadaten("person", p.id).map((m) => m.wert).join(" ")}`.toLowerCase();
     return worte.every((w) => text.includes(w));
   });
-  liste.innerHTML = treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`).join("") || "<p>Niemand gefunden. Gesucht wird in Namen, Orten, Daten und Berufen.</p>";
+  const artikel = [...z.baum.artikel.values()].filter((a) => { const text = `${a.titel} ${a.schlagworte} ${a.text}`.toLowerCase(); return worte.every((w) => text.includes(w)); });
+  liste.innerHTML = [...treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`), ...artikel.slice(0, 12).map((a) => `<button data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}<small>${esc(a.art)}</small></button>`)].join("") || "<p>Nichts gefunden. Gesucht wird in Namen, Orten, Daten, Berufen, Metadaten und Artikeln.</p>";
 });
 
 document.addEventListener("keydown", (ereignis) => {
@@ -1207,6 +1561,7 @@ document.addEventListener("keydown", (ereignis) => {
   }
 });
 app.addEventListener("keydown", (ereignis) => {
+  if (ereignis.target.id === "artikeltext" && (ereignis.ctrlKey || ereignis.metaKey) && ["b", "i"].includes(ereignis.key.toLowerCase())) { ereignis.preventDefault(); textwerkzeug(ereignis.key.toLowerCase() === "b" ? "fett" : "kursiv"); return; }
   const sektor = ereignis.target.closest(".sb-sektor");
   if (sektor && (ereignis.key === "Enter" || ereignis.key === " ")) { ereignis.preventDefault(); sektor.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
 });

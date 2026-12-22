@@ -1,4 +1,6 @@
 /* Frei erfundene Familie zum Ausprobieren. Namen, Daten und Quellen sind nicht echt. */
+import { entwurf, zeitgeschichte } from "./artikel.js";
+
 export function beispielFuellen(baum) {
   return baum.transaktion(() => {
     const p = (vorname, nachname, geschlecht, geburt_datum, geburt_ort, tod_datum = "", tod_ort = "", mehr = {}) =>
@@ -34,6 +36,12 @@ export function beispielFuellen(baum) {
     baum.einfuegen("quelle", { person_id: gm, bezug: "Taufe", titel: "Taufbuch Freyburg (erfunden)", fundstelle: "S. 88, Nr. 31" });
     baum.einfuegen("frage", { person_id: gv, text: "Geburtsjahr nur aus der Altersangabe beim Tod errechnet. Taufeintrag suchen." });
     baum.einfuegen("frage", { person_id: mutter, text: "Wer war die Mutter? Heiratsurkunde von 1928 anfordern." });
+    baum.einfuegen("metadatum", { objekt: "person", objekt_id: vater, feld: "Konfession", wert: "evangelisch" });
+    baum.einfuegen("metadatum", { objekt: "person", objekt_id: vater, feld: "Wohnort", wert: "Naumburg, Musterstraße 7 (1928)" });
+    baum.laden();
+    baum.einfuegen("artikel", { person_id: vater, art: "Biographie", titel: "Otto Mustermann, Buchbinder", stand: "Fertig", schlagworte: "Handwerk, Naumburg", text: `${entwurf(baum, vater)}\n\n## Die Werkstatt\n\nDieser Absatz ist frei erfunden und zeigt, wie eigener Text neben den Daten stehen kann. Seine Tochter [[Person ${clara}|Clara]] soll sich später an den Geruch von Leim erinnert haben.\n\n> „Ein gutes Buch hält länger als sein Besitzer.“\n\n${zeitgeschichte(baum, vater)}` });
+    baum.einfuegen("artikel", { art: "Ort", titel: "Weinberge an der Unstrut", schlagworte: "Weinbau, Freyburg", text: `Zwei Linien dieser erfundenen Familie hatten mit dem Weinbau zu tun: [[Person ${uvp}|Wilhelm Probst]] als Winzer und [[Person ${gv}|Friedrich Mustermann]] als Arbeiter im Weinberg.\n\n## Offene Punkte\n\n- Wo lagen die Flächen?\n- Gibt es Kaufverträge im Stadtarchiv?` });
+    baum.setInfo("stammdaten", JSON.stringify({ titel: "Familie Mustermann (erfundenes Beispiel)", bearbeitung: "Erika Beispiel" }));
     baum.setInfo("mittelpunkt", clara);
     return clara;
   });

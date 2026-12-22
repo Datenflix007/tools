@@ -180,6 +180,9 @@ export function zusammenfuehren(baum, a, b) {
     db.run("UPDATE quelle SET person_id = ? WHERE person_id = ?", [a, b]);
     db.run("UPDATE frage SET person_id = ? WHERE person_id = ?", [a, b]);
     db.run("INSERT OR IGNORE INTO medium_person SELECT medium_id, ?, CASE WHEN ? THEN 0 ELSE portraet END FROM medium_person WHERE person_id = ?", [a, baum.portraetVon.has(a) ? 1 : 0, b]);
+    db.run("UPDATE artikel SET person_id = ? WHERE person_id = ?", [a, b]);
+    db.run("UPDATE metadatum SET objekt_id = ? WHERE objekt = 'person' AND objekt_id = ?", [a, b]);
+    for (const ende of ["|", "]]"]) db.run("UPDATE artikel SET text = REPLACE(text, ?, ?)", [`[[Person ${b}${ende}`, `[[Person ${a}${ende}`]);
     baum.loeschen("person", b);
   });
 }
