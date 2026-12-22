@@ -4,7 +4,7 @@
  */
 
 const APP_ID = 0x53544d42; // "STMB"
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 4;
 
 /* Seit Version 2: Medien, Art der Trennung, Hinweise und Ergebnisse zu Fragen. */
 const NEU_IN_2 = `
@@ -24,6 +24,51 @@ CREATE TABLE medium_person (
   PRIMARY KEY (medium_id, person_id)
 );
 CREATE INDEX medium_person_idx ON medium_person(person_id);
+`;
+
+/* Seit Version 3: Biographien und Artikel, freie Metadaten, Zeitstempel. */
+const NEU_IN_3 = `
+ALTER TABLE person ADD COLUMN angelegt TEXT NOT NULL DEFAULT '';
+ALTER TABLE person ADD COLUMN geaendert TEXT NOT NULL DEFAULT '';
+CREATE TABLE artikel (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER REFERENCES person(id) ON DELETE CASCADE,
+  art TEXT NOT NULL DEFAULT 'Artikel', titel TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
+  verfasser TEXT NOT NULL DEFAULT '', datum TEXT NOT NULL DEFAULT '', schlagworte TEXT NOT NULL DEFAULT '',
+  stand TEXT NOT NULL DEFAULT 'Entwurf', angelegt TEXT NOT NULL DEFAULT '', geaendert TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE metadatum (
+  id INTEGER PRIMARY KEY,
+  objekt TEXT NOT NULL CHECK (objekt IN ('person', 'medium', 'quelle', 'artikel')),
+  objekt_id INTEGER NOT NULL, feld TEXT NOT NULL DEFAULT '', wert TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX metadatum_idx ON metadatum(objekt, objekt_id);
+CREATE INDEX artikel_idx ON artikel(person_id);
+${["person", "medium", "quelle", "artikel"].map((t) => `CREATE TRIGGER ${t}_metadaten AFTER DELETE ON ${t} BEGIN DELETE FROM metadatum WHERE objekt = '${t}' AND objekt_id = OLD.id; END;`).join("\n")}
+`;
+
+/* Seit Version 4: Ereignisse mit Beteiligten und konkurrierende Aussagen. */
+const NEU_IN_4 = `
+CREATE TABLE ereignis (
+  id INTEGER PRIMARY KEY,
+  art TEXT NOT NULL DEFAULT 'Sonstiges', datum TEXT NOT NULL DEFAULT '', ort TEXT NOT NULL DEFAULT '',
+  beschreibung TEXT NOT NULL DEFAULT '', quelle_id INTEGER REFERENCES quelle(id) ON DELETE SET NULL
+);
+CREATE TABLE ereignis_person (
+  ereignis_id INTEGER NOT NULL REFERENCES ereignis(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  rolle TEXT NOT NULL DEFAULT 'Hauptperson',
+  PRIMARY KEY (ereignis_id, person_id, rolle)
+);
+CREATE TABLE aussage (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  feld TEXT NOT NULL, wert TEXT NOT NULL DEFAULT '',
+  quelle_id INTEGER REFERENCES quelle(id) ON DELETE SET NULL,
+  gewicht INTEGER NOT NULL DEFAULT 2, begruendung TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX ereignis_person_idx ON ereignis_person(person_id);
+CREATE INDEX aussage_idx ON aussage(person_id);
 `;
 
 const SCHEMA = `
@@ -67,6 +112,8 @@ CREATE INDEX eltern_idx ON elternschaft(elternteil_id);
 CREATE INDEX quelle_idx ON quelle(person_id);
 CREATE INDEX frage_idx ON frage(person_id);
 ${NEU_IN_2}
+${NEU_IN_3}
+${NEU_IN_4}
 PRAGMA application_id = ${APP_ID};
 PRAGMA user_version = ${SCHEMA_VERSION};
 `;
@@ -76,7 +123,11 @@ export const FELDER = {
   partnerschaft: ["art", "datum", "ort", "ende_datum", "ende_art"],
   quelle: ["bezug", "titel", "fundstelle", "url", "wortlaut"],
   frage: ["text", "erledigt", "hinweis", "ergebnis"],
-  medium: ["quelle_id", "titel", "datum", "beschreibung", "dateiname", "typ", "daten", "vorschau"]
+  medium: ["quelle_id", "titel", "datum", "beschreibung", "dateiname", "typ", "daten", "vorschau"],
+  artikel: ["art", "titel", "text", "verfasser", "datum", "schlagworte", "stand"],
+  metadatum: ["objekt", "objekt_id", "feld", "wert"],
+  ereignis: ["art", "datum", "ort", "beschreibung", "quelle_id"],
+  aussage: ["feld", "wert", "quelle_id", "gewicht", "begruendung"]
 };
 
 /** Erste Jahreszahl aus einer frei formulierten Datumsangabe ("um 1780", "12.03.1784"). */
@@ -97,6 +148,18 @@ export function zeitraum(text) {
   return [Math.min(...jahre), Math.max(...jahre)];
 }
 
+/** Kurze Beschriftung eines Schritts, abgeleitet aus den betroffenen Tabellen. */
+function beschreiben(zeilen) {
+  const namen = { person: "Person", elternschaft: "Eltern-Kind-Verbindung", partnerschaft: "Beziehung", quelle: "Quelle", frage: "Frage", medium: "Bild oder Dokument", medium_person: "Bildzuordnung", artikel: "Artikel", metadatum: "Metadaten", ereignis: "Ereignis", ereignis_person: "Beteiligung", aussage: "Aussage", info: "Einstellung" };
+  const taten = { neu: "angelegt", anders: "geändert", weg: "gelöscht" };
+  const rang = Object.keys(namen);
+  const wichtig = [...zeilen].sort((a, b) => (a.art === "anders") - (b.art === "anders") || rang.indexOf(a.tabelle) - rang.indexOf(b.tabelle))[0];
+  const gleich = new Set(zeilen.filter((r) => r.tabelle === wichtig.tabelle && r.art === wichtig.art).map((r) => r.befehl)).size;
+  return `${namen[wichtig.tabelle] || wichtig.tabelle} ${taten[wichtig.art]}${gleich > 1 ? ` (${gleich})` : ""}`;
+}
+
+const jetzt = () => new Date().toISOString().slice(0, 16).replace("T", " ");
+
 export class Stammbaum {
   constructor(SQL, bytes) {
     this.SQL = SQL;
@@ -106,6 +169,8 @@ export class Stammbaum {
       else this.db.exec(SCHEMA);
       this.db.run("PRAGMA foreign_keys = ON");
       this.laden();
+      this.schritte = [];
+      this.spaeter = [];
     } catch (fehler) {
       this.db.close();
       throw fehler;
@@ -132,6 +197,14 @@ export class Stammbaum {
       this.db.exec(`BEGIN; ${NEU_IN_2}
         UPDATE partnerschaft SET ende_art = CASE art WHEN 'Ehe' THEN 'geschieden' ELSE 'getrennt' END WHERE ende_datum <> '';
         PRAGMA user_version = 2; COMMIT;`);
+      this.umgestellt = true;
+    }
+    if (this.q("PRAGMA user_version")[0].user_version < 3) {
+      this.db.exec(`BEGIN; ${NEU_IN_3} PRAGMA user_version = 3; COMMIT;`);
+      this.umgestellt = true;
+    }
+    if (this.q("PRAGMA user_version")[0].user_version < 4) {
+      this.db.exec(`BEGIN; ${NEU_IN_4} PRAGMA user_version = 4; COMMIT;`);
       this.umgestellt = true;
     }
   }
@@ -180,7 +253,29 @@ export class Stammbaum {
       ablegen(this.medienVon, v.person_id, v.medium_id);
       if (v.portraet) this.portraetVon.set(v.person_id, v.medium_id);
     }
+    this.quellen = new Map(this.q("SELECT * FROM quelle ORDER BY id").map((q) => [q.id, q]));
+    this.artikel = new Map(this.q("SELECT * FROM artikel ORDER BY id").map((a) => [a.id, a]));
+    this.ereignisse = new Map(this.q("SELECT * FROM ereignis ORDER BY id").map((e) => [e.id, { ...e, beteiligte: [] }]));
+    this.ereignisseVon = new Map();
+    for (const b of this.q("SELECT * FROM ereignis_person ORDER BY rowid")) {
+      if (!this.ereignisse.has(b.ereignis_id) || !this.personen.has(b.person_id)) continue;
+      this.ereignisse.get(b.ereignis_id).beteiligte.push({ id: b.person_id, rolle: b.rolle });
+      ablegen(this.ereignisseVon, b.person_id, { ereignis: this.ereignisse.get(b.ereignis_id), rolle: b.rolle });
+    }
+    this.aussagenVon = new Map();
+    for (const a of this.q("SELECT * FROM aussage ORDER BY id")) ablegen(this.aussagenVon, a.person_id, a);
+    this.metaVon = new Map();
+    for (const m of this.q("SELECT * FROM metadatum ORDER BY id")) ablegen(this.metaVon, `${m.objekt}${m.objekt_id}`, m);
     this.quellenzahl = new Map(this.q("SELECT person_id, COUNT(*) AS n FROM quelle GROUP BY person_id").map((z) => [z.person_id, z.n]));
+  }
+
+  metadaten(objekt, id) {
+    return this.metaVon.get(`${objekt}${id}`) || [];
+  }
+
+  /** Angaben zum Stammbaum als Ganzes. */
+  stammdaten() {
+    try { const m = JSON.parse(this.info("stammdaten") || "{}"); return m && typeof m === "object" ? m : {}; } catch { return {}; }
   }
 
   geburtsjahr(id) {
@@ -252,12 +347,13 @@ export class Stammbaum {
   }
 
   setInfo(schluessel, wert) {
-    this.db.run("INSERT OR REPLACE INTO info VALUES (?, ?)", [schluessel, String(wert)]);
+    this.db.run("INSERT INTO info VALUES (?, ?) ON CONFLICT(schluessel) DO UPDATE SET wert = excluded.wert", [schluessel, String(wert)]);
   }
 
   einfuegen(tabelle, werte) {
+    if (tabelle === "person" || tabelle === "artikel") werte = { ...werte, angelegt: jetzt(), geaendert: jetzt() };
     const spalten = Object.keys(werte);
-    const erlaubt = [...FELDER[tabelle], "person_id", "person_a", "person_b"];
+    const erlaubt = [...FELDER[tabelle], "person_id", "person_a", "person_b", "angelegt", "geaendert"];
     if (!spalten.every((s) => erlaubt.includes(s))) throw new Error("Unbekanntes Feld");
     this.db.run(`INSERT INTO ${tabelle} (${spalten.join(", ")}) VALUES (${spalten.map(() => "?").join(", ")})`, Object.values(werte));
     return this.q("SELECT last_insert_rowid() AS id")[0].id;
@@ -265,13 +361,13 @@ export class Stammbaum {
 
   setzen(tabelle, id, feld, wert) {
     if (!FELDER[tabelle]?.includes(feld)) throw new Error("Unbekanntes Feld");
-    this.db.run(`UPDATE ${tabelle} SET ${feld} = ? WHERE id = ?`, [wert, id]);
+    this.db.run(`UPDATE ${tabelle} SET ${feld} = ?${tabelle === "person" || tabelle === "artikel" ? ", geaendert = " + `'${jetzt()}'` : ""} WHERE id = ?`, [wert, id]);
   }
 
   loeschen(tabelle, id) {
     if (!FELDER[tabelle]) throw new Error("Unbekannte Tabelle");
     this.db.run(`DELETE FROM ${tabelle} WHERE id = ?`, [id]);
-    if (tabelle === "person") this.medienAufraeumen();
+    if (tabelle === "person") { this.medienAufraeumen(); this.ereignisseAufraeumen(); }
     if (tabelle === "medium") this.lueckenhaft = true;
   }
 
@@ -364,6 +460,15 @@ export class Stammbaum {
     this.medienAufraeumen();
   }
 
+  /** Ein Ereignis ohne Beteiligte wäre nirgends mehr zu finden. */
+  ereignisseAufraeumen() {
+    this.db.run("DELETE FROM ereignis WHERE id NOT IN (SELECT ereignis_id FROM ereignis_person)");
+  }
+
+  beteiligen(ereignis, person, rolle = "Hauptperson") {
+    this.db.run("INSERT OR IGNORE INTO ereignis_person VALUES (?, ?, ?)", [ereignis, person, rolle]);
+  }
+
   medienAufraeumen() {
     this.lueckenhaft = true;
     this.db.run("DELETE FROM medium WHERE id NOT IN (SELECT medium_id FROM medium_person)");
@@ -378,11 +483,87 @@ export class Stammbaum {
   }
 
   bytes() {
+    if (this.mitschnitt) this.schrittAbschliessen();
     if (this.lueckenhaft) { this.db.run("VACUUM"); this.lueckenhaft = false; } // gelöschte Anhänge freigeben
     const daten = this.db.export();
     this.db.run("PRAGMA foreign_keys = ON"); // export() öffnet die Verbindung neu
+    if (this.mitschnitt) this.mitschneiden(); // je nach sql.js-Fassung gehen dabei die temporären Trigger verloren
     return daten;
   }
+
+  /* ---------- Rückgängig und Wiederholen ---------- */
+
+  /**
+   * Temporäre Trigger schreiben zu jeder Änderung den passenden Umkehrbefehl mit. Sie liegen nur im
+   * Arbeitsspeicher und kommen nie in die gespeicherte Datei.
+   */
+  mitschneiden() {
+    this.mitschnitt = true;
+    const tabellen = this.q("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((t) => t.name);
+    const text = (t) => `'${t.replaceAll("'", "''")}'`;
+    let sql = "CREATE TEMP TABLE IF NOT EXISTS rueck (nr INTEGER PRIMARY KEY, tabelle TEXT, art TEXT, befehl TEXT);";
+    for (const t of tabellen) {
+      const spalten = this.q(`PRAGMA table_info("${t}")`);
+      const pk = spalten.filter((s) => s.pk).map((s) => s.name);
+      const wo = (welche) => pk.map((s, i) => `${text(`${i ? " AND " : ""}"${s}" IS `)} || quote(${welche}."${s}")`).join(" || ");
+      const wann = t === "info" ? { NEW: "WHEN NEW.schluessel <> 'darstellung'", OLD: "WHEN OLD.schluessel <> 'darstellung'" } : { NEW: "", OLD: "" };
+      // Dateiinhalte ändern sich nie nachträglich; sie bei jeder Titeländerung mitzuschreiben wäre teuer.
+      const aenderbar = spalten.map((s) => s.name).filter((s) => !(t === "medium" && (s === "daten" || s === "vorschau")));
+      sql += `
+CREATE TEMP TRIGGER IF NOT EXISTS "rueck_${t}_i" AFTER INSERT ON main."${t}" ${wann.NEW} BEGIN
+  INSERT INTO rueck (tabelle, art, befehl) VALUES (${text(t)}, 'neu', ${text(`DELETE FROM "${t}" WHERE `)} || ${wo("NEW")}); END;
+CREATE TEMP TRIGGER IF NOT EXISTS "rueck_${t}_u" AFTER UPDATE ON main."${t}" ${wann.OLD} BEGIN
+  INSERT INTO rueck (tabelle, art, befehl) VALUES (${text(t)}, 'anders', ${text(`UPDATE "${t}" SET `)} || ${aenderbar.map((s, i) => `${text(`${i ? ", " : ""}"${s}" = `)} || quote(OLD."${s}")`).join(" || ")} || ' WHERE ' || ${wo("NEW")}); END;
+CREATE TEMP TRIGGER IF NOT EXISTS "rueck_${t}_d" AFTER DELETE ON main."${t}" ${wann.OLD} BEGIN
+  INSERT INTO rueck (tabelle, art, befehl) VALUES (${text(t)}, 'weg', ${text(`INSERT OR REPLACE INTO "${t}" (${spalten.map((s) => `"${s.name}"`).join(", ")}) VALUES (`)} || ${spalten.map((s, i) => `${i ? "', ' || " : ""}quote(OLD."${s.name}")`).join(" || ")} || ')'); END;`;
+    }
+    this.db.exec(sql);
+  }
+
+  /** Holt die seit dem letzten Aufruf mitgeschriebenen Befehle ab. */
+  abholen() {
+    if (!this.mitschnitt) return [];
+    const zeilen = this.q("SELECT tabelle, art, befehl FROM temp.rueck ORDER BY nr DESC");
+    if (zeilen.length) this.db.run("DELETE FROM temp.rueck");
+    return zeilen;
+  }
+
+  /** Fasst alles seit dem letzten Mal zu einem Schritt zusammen. Liefert true, wenn es etwas gab. */
+  schrittAbschliessen() {
+    const zeilen = this.abholen();
+    if (!zeilen.length) return false;
+    const schritt = { zeilen, zeit: Date.now(), text: beschreiben(zeilen), groesse: zeilen.reduce((n, r) => n + r.befehl.length, 0) };
+    this.spaeter = [];
+    const letzter = this.schritte[this.schritte.length - 1];
+    // Fortlaufendes Tippen im selben Artikel zählt als ein Schritt.
+    const nurText = (s) => s.zeilen.length === 1 && s.zeilen[0].tabelle === "artikel" && s.zeilen[0].art === "anders";
+    if (letzter && nurText(letzter) && nurText(schritt) && schritt.zeit - (letzter.zuletzt ?? letzter.zeit) < 4000 && letzter.zeilen[0].befehl.slice(-30) === zeilen[0].befehl.slice(-30)) { letzter.zuletzt = schritt.zeit; return true; }
+    this.schritte.push(schritt);
+    let summe = this.schritte.reduce((n, s) => n + s.groesse, 0);
+    while (this.schritte.length > 300 || (summe > 150e6 && this.schritte.length > 1)) summe -= this.schritte.shift().groesse;
+    return true;
+  }
+
+  umkehren(von, nach) {
+    const schritt = von.pop();
+    if (!schritt) return null;
+    this.db.run("PRAGMA foreign_keys = OFF"); // die Reihenfolge der Umkehrung darf Verweise kurz offenlassen
+    try {
+      this.db.run("BEGIN");
+      for (const r of schritt.zeilen) this.db.run(r.befehl);
+      this.db.run("COMMIT");
+    } catch (fehler) {
+      this.db.run("ROLLBACK");
+      this.abholen();
+      throw fehler;
+    } finally { this.db.run("PRAGMA foreign_keys = ON"); }
+    nach.push({ ...schritt, zeilen: this.abholen() });
+    this.laden();
+    return schritt;
+  }
+
+  rueckgaengig() { return this.umkehren(this.schritte, this.spaeter); }
+  wiederholen() { return this.umkehren(this.spaeter, this.schritte); }
 
   transaktion(aufgabe) {
     this.db.run("BEGIN");

@@ -3,7 +3,7 @@
  * auf dem eigenen Gerät. Für freiere Ideen erzeugt kiAuftrag() einen Text zum Mitnehmen.
  */
 import { zeitraum } from "./daten.js";
-import { vollname } from "./text.js";
+import { langname, vollname } from "./text.js";
 
 const ungenau = (text) => { const z = zeitraum(text); return !z || z[0] !== z[1] || !/\d{1,2}\.\s*\S+\s*\d{4}|\d{4}-\d\d-\d\d/.test(text); };
 const ortKern = (ort) => ort.split(/[,(]/)[0].trim();
@@ -54,6 +54,7 @@ export function fragenZu(baum, id) {
   else if (!vater) frage("vater", 0, `Wer war der Vater von ${name}?`, `Fehlt er im Geburtseintrag, helfen Randvermerke, Heiratseintrag oder Vormundschaftsakten. ${fundort("Geburt", geboren, geburtsort)}`);
   else if (!mutter) frage("mutter", 0, `Wer war die Mutter von ${name}?`, `Ihr Geburtsname steht meist im Geburts- oder Heiratseintrag. ${fundort("Geburt", geboren, geburtsort)}`);
 
+  if (!p.nachname) frage("geburtsname", 0, `Wie lautete der Geburtsname von ${name}?`, "Er steht meist im Heiratseintrag und in den Geburtseinträgen der Kinder, dort als „geborene“.");
   if (!geboren) frage("geburt", 1, `Wann und wo wurde ${name} geboren?`, "Heirats- und Sterbeeinträge nennen oft Alter oder Geburtsort. Damit lässt sich der richtige Band eingrenzen.");
   else if (ungenau(p.geburt_datum || p.taufe_datum)) frage("geburt-genau", 2, `An welchem Tag wurde ${name} geboren? Bisher ist nur „${p.geburt_datum || p.taufe_datum}“ bekannt.`, fundort("Geburt", geboren, geburtsort));
   if (geboren && !geburtsort) frage("geburtsort", 1, `Wo wurde ${name} geboren?`, "Der Heiratseintrag nennt oft den Herkunftsort. Auch Melderegister und Bürgerbücher helfen.");
@@ -109,7 +110,7 @@ export function kiAuftrag(baum, ids) {
     const ehen = (baum.partnerVon.get(id) || []).filter((e) => oeffentlich(e.partner)).map((e) => `${e.art} mit ${vollname(baum.personen.get(e.partner))}${e.datum ? ` (${e.datum})` : ""}${e.ende_art ? `, ${e.ende_art}${e.ende_datum ? ` ${e.ende_datum}` : ""}` : ""}`);
     const quellen = baum.q("SELECT titel, fundstelle FROM quelle WHERE person_id = ?", [id]).map((q) => [q.titel, q.fundstelle].filter(Boolean).join(", ")).filter(Boolean);
     const fragen = baum.q("SELECT text FROM frage WHERE person_id = ? AND erledigt = 0", [id]).map((f) => f.text);
-    return `- ${nr(id)}: ${[vollname(p), ort("geburt", "geboren"), ort("taufe", "getauft"), ort("tod", "gestorben"), ort("begraebnis", "begraben"), p.beruf && `Beruf ${p.beruf}`, eltern && `Eltern ${eltern}`, ...ehen, quellen.length && `belegt durch ${quellen.join("; ")}`, fragen.length && `schon notierte Fragen: ${fragen.join(" / ")}`].filter(Boolean).join("; ")}`;
+    return `- ${nr(id)}: ${[langname(p), ort("geburt", "geboren"), ort("taufe", "getauft"), ort("tod", "gestorben"), ort("begraebnis", "begraben"), p.beruf && `Beruf ${p.beruf}`, eltern && `Eltern ${eltern}`, ...ehen, quellen.length && `belegt durch ${quellen.join("; ")}`, fragen.length && `schon notierte Fragen: ${fragen.join(" / ")}`].filter(Boolean).join("; ")}`;
   });
   return { anzahl: verwendbar.length, ausgelassen: ids.length - verwendbar.length, text: `Du hilfst mir bei meiner Ahnenforschung. Formuliere aus den Angaben unten 10 konkrete Forschungsfragen, die ich mit Archivquellen beantworten kann. Denke neben fehlenden Lebensdaten auch an Sozialgeschichte, Ortsgeschichte, Migration, Berufe und Widersprüche.
 
