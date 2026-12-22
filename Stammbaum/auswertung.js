@@ -94,6 +94,7 @@ export const ABFRAGEFELDER = {
   nachname: ["Geburts- oder Ehename", "text", (b, p) => [p.nachname, p.ehename].filter(Boolean).join(" | ")],
   ort: ["Irgendein Ort", "text", alleOrte],
   geburtsort: ["Geburtsort", "text", (b, p) => p.geburt_ort || p.taufe_ort],
+  todesort: ["Sterbeort", "text", (b, p) => p.tod_ort || p.begraebnis_ort],
   beruf: ["Beruf", "text", (b, p) => p.beruf],
   notiz: ["Notiz oder Biographie", "text", (b, p) => [p.notiz, ...[...b.artikel.values()].filter((a) => a.person_id === p.id).map((a) => a.text)].filter(Boolean).join(" ")],
   angabe: ["Metadaten", "text", (b, p) => b.metadaten("person", p.id).map((m) => `${m.feld} ${m.wert}`).join(" | ")],

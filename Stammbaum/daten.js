@@ -604,6 +604,8 @@ CREATE TEMP TRIGGER IF NOT EXISTS "rueck_${t}_d" AFTER DELETE ON main."${t}" ${w
   wiederholen() { return this.umkehren(this.spaeter, this.schritte); }
 
   transaktion(aufgabe) {
+    if (this.mittendrin) return aufgabe(); // gehört zur umgebenden Transaktion
+    this.mittendrin = true;
     this.db.run("BEGIN");
     try {
       const ergebnis = aufgabe();
@@ -614,6 +616,8 @@ CREATE TEMP TRIGGER IF NOT EXISTS "rueck_${t}_d" AFTER DELETE ON main."${t}" ${w
       this.db.run("ROLLBACK");
       this.laden();
       throw fehler;
+    } finally {
+      this.mittendrin = false;
     }
   }
 
