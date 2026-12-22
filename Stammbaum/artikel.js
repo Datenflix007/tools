@@ -156,7 +156,7 @@ export function entwurf(baum, id) {
 }
 
 /** Allgemein bekannte Daten zur deutschen Geschichte als Einordnung. */
-const EREIGNISSE = [[1789, "Beginn der Französischen Revolution"], [1806, "Schlacht bei Jena und Auerstedt, Ende des Heiligen Römischen Reiches"], [1813, "Völkerschlacht bei Leipzig"], [1815, "Wiener Kongress; Naumburg und Umgebung kommen an Preußen"], [1848, "Revolution in den deutschen Staaten"], [1871, "Gründung des Deutschen Reiches"], [1914, "Beginn des Ersten Weltkriegs"], [1918, "Kriegsende und Novemberrevolution"], [1923, "Höhepunkt der Inflation"], [1933, "Machtübernahme der Nationalsozialisten"], [1939, "Beginn des Zweiten Weltkriegs"], [1945, "Ende des Zweiten Weltkriegs"], [1949, "Gründung der Bundesrepublik und der DDR"], [1961, "Bau der Berliner Mauer"], [1989, "Fall der Berliner Mauer"], [1990, "Deutsche Einheit"]];
+export const EREIGNISSE = [[1789, "Beginn der Französischen Revolution"], [1806, "Schlacht bei Jena und Auerstedt, Ende des Heiligen Römischen Reiches"], [1813, "Völkerschlacht bei Leipzig"], [1815, "Wiener Kongress; Naumburg und Umgebung kommen an Preußen"], [1848, "Revolution in den deutschen Staaten"], [1871, "Gründung des Deutschen Reiches"], [1914, "Beginn des Ersten Weltkriegs"], [1918, "Kriegsende und Novemberrevolution"], [1923, "Höhepunkt der Inflation"], [1933, "Machtübernahme der Nationalsozialisten"], [1939, "Beginn des Zweiten Weltkriegs"], [1945, "Ende des Zweiten Weltkriegs"], [1949, "Gründung der Bundesrepublik und der DDR"], [1961, "Bau der Berliner Mauer"], [1989, "Fall der Berliner Mauer"], [1990, "Deutsche Einheit"]];
 export function zeitgeschichte(baum, id) {
   const [g, t] = [baum.geburtsjahr(id), baum.todesjahr(id)];
   if (!g) return "";

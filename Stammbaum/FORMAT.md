@@ -51,6 +51,25 @@ Unter „Abfragen“ und „SQL verwenden“ lassen sich solche Abfragen direkt 
 
 Der Verlauf für „Rückgängig“ liegt nur im Arbeitsspeicher und steht nicht in der Datei.
 
+## Kopie mit Passwort (`.stammbaum`)
+
+Eine verschlüsselte Kopie derselben SQLite-Datei. Sie lässt sich auch ohne diese Seite entschlüsseln, wenn man das Passwort kennt:
+
+| Bytes | Inhalt |
+| --- | --- |
+| 0 bis 16 | Kennung `STAMMBAUM-TRESOR1` |
+| 17 bis 32 | Salz |
+| 33 bis 44 | Startwert (IV) |
+| ab 45 | Datei, AES-256-GCM, Prüfsumme (16 Byte) am Ende |
+
+Schlüssel: PBKDF2 mit SHA-256 und 600 000 Runden aus dem Passwort (UTF-8, NFC) und dem Salz. Die Kennung ist als
+zusätzliche Angabe (AAD) mit gesichert. Ohne Passwort ist die Kopie verloren.
+
+## Ohne Internet
+
+`sw.js` hält das Programm im Browser bereit. Neue `.js`-Dateien müssen dort in `DATEIEN` eingetragen werden, sonst fehlen
+sie ohne Verbindung, bis sie einmal online geladen wurden. Stammbaum-Dateien gehen nie durch `sw.js`.
+
 ## Bibliothek
 
 `vendor/` enthält [sql.js](https://github.com/sql-js/sql.js) 1.17.0 (MIT-Lizenz, siehe
