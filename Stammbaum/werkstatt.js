@@ -107,6 +107,7 @@ export function werkstatt(k) {
     const belegt = [];
     const kreise = punkte.map((o) => ({ ...o, r: echt ? Math.min(22, 5 + Math.sqrt(o.n) * 0.8) : Math.min(30, 4 + Math.sqrt(o.n) * 1.5) }));
     const namen = kreise.map((o) => {
+      if (echt && o.name !== z.ort) return ""; // die Landkarte beschriftet die Orte schon selbst
       const breite = o.name.length * 7.4 + 8;
       // Rechts, links, darunter, darüber: der erste freie Platz gewinnt.
       const plaetze = [[o.px + o.r + 3, o.py - 9], [o.px - o.r - 3 - breite, o.py - 9], [o.px - breite / 2, o.py + o.r + 1], [o.px - breite / 2, o.py - o.r - 19]];
@@ -118,7 +119,7 @@ export function werkstatt(k) {
     // Maßstab: runde Strecke zwischen 60 und 150 Pixeln
     const kmProPixel = (40075 * Math.cos(vonWelt(x, y)[0] * GRAD)) / s;
     const km = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((d) => d / kmProPixel > 60) || 5000;
-    $(".sb-kartenebene", el).innerHTML = `<svg width="${B}" height="${H}"><g class="sb-gitter">${gitter}</g>${kreise.map((o) => `<circle class="sb-ortspunkt${o.name === z.ort ? " ist-gewaehlt" : ""}" data-ort="${esc(o.name)}" cx="${o.px}" cy="${o.py}" r="${o.r}"><title>${esc(o.name)}: ${mehrzahl(o.n, "Person", "Personen")}</title></circle>`).join("")}${namen}</svg>
+    $(".sb-kartenebene", el).innerHTML = `<svg width="${B}" height="${H}"><g class="sb-gitter">${gitter}</g>${kreise.map((o) => `<circle class="sb-ortspunkt${o.name === z.ort ? " ist-gewaehlt" : ""}" data-ort="${esc(o.name)}" data-n="${o.n}" cx="${o.px}" cy="${o.py}" r="${o.r}"><title>${esc(o.name)}: ${mehrzahl(o.n, "Person", "Personen")}</title></circle>`).join("")}${namen}</svg>
       <div class="sb-massstab" style="width:${km / kmProPixel}px">${km} km</div>${z.kacheln && z.kachelfehler ? '<div class="sb-herkunft">Die Landkarte ist gerade nicht erreichbar.</div>' : echt ? '<div class="sb-herkunft">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a></div>' : ""}`;
   }
   /** Kartenbilder bleiben beim Verschieben stehen und werden nur neu ausgerichtet, sonst flackert es. */
@@ -244,8 +245,8 @@ export function werkstatt(k) {
       <div class="sb-knoepfe"><button class="sb-knopf" data-werk="protokoll-neu">Suche eintragen</button></div>
       ${l.length ? `<div class="sb-tafel"><table><thead><tr><th>Datum</th><th>Wo</th><th>Gesucht</th><th>Ergebnis</th><th></th></tr></thead><tbody>${l.map((e) => `<tr><td>${esc(e.datum)}</td><td>${esc([e.archiv, e.bestand].filter(Boolean).join(", "))}</td><td>${esc(e.gesucht)}${e.person_id && k.person(e.person_id) ? `<br>${personenknopf(e.person_id)}` : ""}</td><td>${esc(ERGEBNISSE[e.ergebnis] || e.ergebnis)}${e.notiz ? `<br><span class="sb-leise">${esc(e.notiz)}</span>` : ""}</td><td><button class="sb-loesen" data-werk="protokoll-aendern" data-wert="${e.id}">Ändern</button> <button class="sb-loesen" data-weg="protokoll" data-id="${e.id}">Löschen</button></td></tr>`).join("")}</tbody></table></div>` : ""}`;
   }
-  async function protokollieren(id) {
-    const e = id ? z.baum.q("SELECT * FROM protokoll WHERE id = ?", [id])[0] : { datum: heute(), ergebnis: "offen", person_id: z.gewaehlt };
+  async function protokollieren(id, vorgabe = {}) {
+    const e = id ? z.baum.q("SELECT * FROM protokoll WHERE id = ?", [id])[0] : { datum: heute(), ergebnis: "offen", person_id: z.gewaehlt, ...vorgabe };
     const p = e.person_id && k.person(e.person_id);
     const w = await fragen({
       titel: id ? "Suche ändern" : "Suche eintragen", knopf: "Eintragen",
@@ -425,7 +426,7 @@ export function werkstatt(k) {
   return {
     ansichten: { orte: zeigeOrte, quellen: zeigeQuellen, werkzeuge: zeigeWerkzeuge },
     ortsuebersicht, uebersichtZeichnen,
-    protokollblock, onlineSuchen, berichtErstellen,
+    protokollblock, protokollieren, onlineSuchen, berichtErstellen,
     /** Liefert true, wenn der Klick hierher gehörte. */
     klick(d) {
       if (d.karte) { if (d.karte === "alles") { kartePassend(); zeichneKarte(); } else karteZoomen(d.karte === "plus" ? 1.6 : 1 / 1.6); }

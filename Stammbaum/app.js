@@ -9,6 +9,7 @@ import { ARTEN, artikelSeite, entwurf, kiBiographie, kurzfassung, namenVerknuepf
 import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstand } from "./fragen.js";
 import { lesansicht } from "./lesen.js";
 import { werkstatt } from "./werkstatt.js";
+import { assistent } from "./assistent.js";
 import { uebernehmen } from "./zusammen.js";
 import { esc, langname, vollname, lebenszeit, mehrzahl, kuerzen as textKuerzen } from "./text.js";
 
@@ -398,6 +399,7 @@ const REITER = {
   quellen: ["Quellen", "M4 5c3-1.500 6-1 8 1 2-2 5-2.500 8-1v14c-3-1.500-6-1-8 1-2-2-5-2.500-8-1zM12 6v14"],
   artikel: ["Artikel", "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"],
   medien: ["Medien", "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.010"],
+  assistent: ["Assistent", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.700.600 1 1.300 1 2.100h5c0-.800.300-1.500 1-2.100A6 6 0 0 0 12 3z"],
   weiter: ["Forschen", "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21"],
   abfragen: ["Abfragen", "M4 5h16M7 11h10M10 17h4"],
   werkzeuge: ["Werkzeuge", "M5 3h14v18H5zM8 6.500h8v3H8zM8.500 13h.010M12 13h.010M15.500 13h.010M8.500 17h.010M12 17h.010M15.500 17h.010"]
@@ -411,7 +413,7 @@ function zeigeWerk() {
       <div class="sb-leiste">
         <div class="sb-datei"><strong id="dateiname"></strong><span id="dateistand"></span></div>
         <div class="sb-schritte"><button data-tun="rueckgaengig" id="rueck" aria-label="Rückgängig">${zeichen("M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")}</button><button data-tun="wiederholen" id="vor" aria-label="Wiederholen">${zeichen("M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3")}</button></div>
-        <div class="sb-suche"><input type="search" id="suche" role="combobox" aria-expanded="false" aria-controls="treffer" placeholder="Suchen oder Befehl (Strg+K)" aria-label="Personen, Artikel und Befehle suchen" autocomplete="off"><div class="sb-treffer" id="treffer" role="listbox" hidden></div></div>
+        <div class="sb-suche"><input type="search" id="suche" role="combobox" aria-expanded="false" aria-controls="treffer" placeholder="Suchen, fragen oder Befehl (Strg+K)" aria-label="Personen, Artikel und Befehle suchen" autocomplete="off"><div class="sb-treffer" id="treffer" role="listbox" hidden></div></div>
         <button class="sb-symbol sb-thema" data-tun="thema" aria-label="Zwischen heller und dunkler Ansicht wechseln" title="Hell oder dunkel">${zeichen("M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300L19 19M5 19l1.700-1.700M17.300 6.700L19 5")}${zeichen("M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z")}<span></span></button>
         <button class="sb-knopf sb-knopf--haupt" id="speichern" data-tun="speichern">Speichern</button>
         <details class="sb-menue"><summary class="sb-knopf">Menü</summary><div>
@@ -456,6 +458,7 @@ function zeigeAnsicht({ zentrieren = false } = {}) {
   else if (z.ansicht === "medien") zeigeMedien();
   else if (z.ansicht === "artikel") zeigeArtikel();
   else if (z.ansicht === "personen") zeigePersonen();
+  else if (z.ansicht === "assistent") helfer.zeigen();
   else if (werk.ansichten[z.ansicht]) werk.ansichten[z.ansicht]();
   else if (z.ansicht === "ueberblick") zeigeUeberblick();
   else if (z.ansicht === "ereignisse") zeigeEreignisse();
@@ -639,6 +642,7 @@ function zeigeUeberblick() {
     <p>${[mehrzahl(z.baum.personen.size, "Person", "Personen"), mehrzahl(z.baum.ereignisse.size, "Ereignis", "Ereignisse"), mehrzahl(z.baum.quellen.size, "Quelle", "Quellen"), mehrzahl(z.baum.medien.size, "Anhang", "Anhänge"), mehrzahl(z.baum.artikel.size, "Text", "Texte")].join(", ")}</p>
     <div class="sb-ueberblick-raster"><aside class="sb-ueberblick-seite">${werk.ortsuebersicht()}</aside>
     <div class="sb-felder">
+      ${helfer.schritte()}
       <section class="ist-breit"><h3>Wie weit ist die Ahnentafel?</h3><p class="sb-leise">Bekannte Vorfahren von ${z.mitte ? esc(vollname(person(z.mitte))) : "niemandem"} je Generation, gemessen an allen möglichen Plätzen.</p>
         ${balken(s.generationen.slice(1, 10).map((g) => ({ name: gen[g.g] || `${g.g + 1}. Generation`, wert: g.bekannt / g.moeglich, text: `${zahl(g.bekannt)} von ${zahl(g.moeglich)}` })), { max: 1, leer: "Noch keine Vorfahren eingetragen." })}</section>
       <section class="ist-breit"><h3>Wie gut ist sie belegt?</h3><p class="sb-leise">Anteil der bekannten Vorfahren.</p>
@@ -817,7 +821,8 @@ const BEFEHLE = [
   ["Neue Person anlegen", () => ersteAnlegen(), "Bearbeiten"], ["Neues Ereignis anlegen", () => ereignisNeu(), "Bearbeiten"], ["Neuer Artikel", () => artikelNeu(), "Bearbeiten"],
   ["Exportieren als PDF oder HTML", () => exportieren(), "Datei"], ["Familienbuch erstellen", () => textExport("buch"), "Datei"], ["SQL-Abfrage", () => { z.sql ??= Object.values(SQL_BEISPIELE)[0]; reiterWaehlen("abfragen"); }, "Abfragen"],
   ["Hell oder dunkel umschalten", () => themaWechseln(), "Aussehen"], ["Angaben zum Stammbaum", () => stammdatenBearbeiten(), "Datei"], ["Diese Person bearbeiten", () => AKTIONEN.bearbeiten(), "Bearbeiten"], ["Diese Person online suchen", () => werk.onlineSuchen(), "Forschen"],
-  ...[["datum", "Datum umrechnen"], ["alter", "Geburtstag aus dem Alter"], ["feste", "Festtage und Sonntage"], ["glossar", "Glossar"], ["berichte", "Berichte"], ["verwandte", "Alle Verwandten"], ["austausch", "Zweiten Stammbaum dazuholen"]].map(([w, t]) => [t, () => { z.werkzeug = w; reiterWaehlen("werkzeuge"); }, "Werkzeuge"])
+  ...[["datum", "Datum umrechnen"], ["alter", "Geburtstag aus dem Alter"], ["feste", "Festtage und Sonntage"], ["glossar", "Glossar"], ["berichte", "Berichte"], ["verwandte", "Alle Verwandten"], ["austausch", "Zweiten Stammbaum dazuholen"]].map(([w, t]) => [t, () => { z.werkzeug = w; reiterWaehlen("werkzeuge"); }, "Werkzeuge"]),
+  ...[["hinweise", "Hinweise prüfen"], ["archiv", "Archivbesuch planen"], ["auslesen", "Kirchenbucheintrag auslesen"], ["fragen", "Frage stellen"]].map(([w, t]) => [t, () => { z.assistent = w; reiterWaehlen("assistent"); }, "Assistent"])
 ];
 
 function reiterWaehlen(k) {
@@ -1815,6 +1820,13 @@ const hilfen = {
   personenCsv: () => herunterladen(personenzeilen([...z.baum.personen.keys()]), "personen.csv", "text/csv;charset=utf-8")
 };
 const werk = werkstatt(hilfen);
+Object.assign(hilfen, {
+  mitRueckweg, waehlen, ablehnungen, protokollieren: (vorgabe) => werk.protokollieren(null, vorgabe),
+  ablehnen: (schluessel) => z.baum.setInfo("abgelehnt", JSON.stringify([...ablehnungen(), schluessel])),
+  hinweiseZu: (id) => helfer.zuPerson(id),
+  verbindungZeigen: (a, b) => { Object.assign(z, { teil: a === z.mitte ? null : a, ziel: b, form: "verbindung", zoom: 1 }); sucheSchliessen(); reiterWaehlen("baum"); lesbarEinpassen(); }
+});
+const helfer = assistent(hilfen);
 
 const AKTIONEN = {
   bearbeiten: () => { z.bearbeiten = true; zeigeBlatt(); $("#blatt input")?.focus({ preventScroll: true }); },
@@ -1892,6 +1904,8 @@ app.addEventListener("click", (ereignis) => {
   if (ziel.closest(".sb-menue")) ziel.closest(".sb-menue").open = false;
   if (metaKlick(d)) return;
   if (werk.klick(d)) return;
+  if (d.assi || d.beispielfrage) { if (ziel.closest("#treffer")) sucheSchliessen(); }
+  if (helfer.klick(d)) return;
   if (d.tun) AKTIONEN[d.tun]();
   else if (d.format) textwerkzeug(d.format);
   else if (d.biographie) biographieSchreiben(Number(d.biographie));
@@ -1943,6 +1957,7 @@ app.addEventListener("click", (ereignis) => {
 app.addEventListener("change", (ereignis) => {
   const feld = ereignis.target;
   const d = feld.dataset;
+  if (helfer.geaendertesFeld(feld)) return;
   if (d.aussehen) {
     z[d.aussehen] = feld.value;
     z.baum.setInfo("aussehen", JSON.stringify({ stil: z.stil, linien: z.linien, farben: z.farben }));
@@ -1985,6 +2000,7 @@ app.addEventListener("change", (ereignis) => {
 });
 
 app.addEventListener("submit", (ereignis) => {
+  if (["frage-stellen", "eintrag"].includes(ereignis.target.dataset.form)) { ereignis.preventDefault(); helfer.absenden(ereignis.target); return; }
   if (ereignis.target.dataset.form === "beteiligen") {
     ereignis.preventDefault();
     const w = Object.fromEntries(new FormData(ereignis.target));
@@ -2020,7 +2036,8 @@ app.addEventListener("input", (ereignis) => {
     return worte.every((w) => text.includes(w));
   });
   const artikel = [...z.baum.artikel.values()].filter((a) => { const text = `${a.titel} ${a.schlagworte} ${a.text}`.toLowerCase(); return worte.every((w) => text.includes(w)); });
-  liste.innerHTML = [...treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`), ...artikel.slice(0, 12).map((a) => `<button data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}<small>${esc(a.art)}</small></button>`), ...befehle.slice(0, 8).map(([t, g, i]) => `<button data-befehl="${i}">${esc(t)}<small>${esc(g)}</small></button>`)].join("") || "<p>Nichts gefunden. Gesucht wird in Namen, Orten, Daten, Berufen, Metadaten und Artikeln.</p>";
+  const antwort = worte.length > 1 && treffer.length < 3 ? helfer.antworten(ereignis.target.value) : "";
+  liste.innerHTML = antwort + [...treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`), ...artikel.slice(0, 12).map((a) => `<button data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}<small>${esc(a.art)}</small></button>`), ...befehle.slice(0, 8).map(([t, g, i]) => `<button data-befehl="${i}">${esc(t)}<small>${esc(g)}</small></button>`)].join("") || "<p>Nichts gefunden. Gesucht wird in Namen, Orten, Daten, Berufen, Metadaten und Artikeln.</p>";
 });
 
 /** Leeres Suchfeld: Lesezeichen und zuletzt angesehene Personen. */
@@ -2038,6 +2055,7 @@ document.addEventListener("pointerdown", (e) => { const l = $("#treffer"); if (l
 
 function sucheSchliessen() {
   $("#treffer").hidden = true;
+  $("#treffer").replaceChildren();
   $("#suche").value = "";
   $("#suche").setAttribute("aria-expanded", "false");
 }
@@ -2054,7 +2072,11 @@ document.addEventListener("keydown", (ereignis) => {
     (knoepfe[i] || (i < 0 ? $("#suche") : knoepfe[knoepfe.length - 1]))?.focus();
     return;
   }
-  if (inSuche && ereignis.key === "Enter" && ereignis.target.id === "suche") { ereignis.preventDefault(); $("#treffer button")?.click(); return; }
+  if (inSuche && ereignis.key === "Enter" && ereignis.target.id === "suche") {
+    ereignis.preventDefault();
+    if ($("#treffer .sb-antwort")) { sucheSchliessen(); z.assistent = "fragen"; reiterWaehlen("assistent"); } else $("#treffer button")?.click();
+    return;
+  }
   if (ereignis.target.id === "sqltext" && strg && ereignis.key === "Enter") { ereignis.preventDefault(); sqlAusfuehren(); return; }
   // In Textfeldern gehört Strg+Z dem Browser.
   const tippt = ereignis.target.matches?.("input:not([type=checkbox]):not([type=radio]), textarea");

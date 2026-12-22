@@ -489,6 +489,37 @@ sup + sup::before { content: ", "; }
 .sb-nachkomme { margin-top: 9px; }
 .sb-nachkomme p { margin: 0; }
 
+/* ---------- Assistent ---------- */
+.sb-hinweisgruppe { margin-top: 30px; }
+.sb-hinweisgruppe h3 { margin: 0; font: 500 1.35rem/1.25 var(--titelschrift); }
+.sb-hinweisgruppe h3 .sb-leise { font: 400 1rem var(--schrift); }
+.sb-liste .sb-hinweis > p { max-width: 66ch; color: var(--text); }
+.sb-hinweispersonen { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.sb-hinweis .sb-knoepfe { margin-top: 6px; }
+.sb-personhinweise { margin: 0; padding: 0; list-style: none; }
+.sb-personhinweise li { padding: 10px 12px; background: var(--tipp); }
+.sb-personhinweise li + li { margin-top: 8px; }
+.sb-personhinweise .sb-hinweispersonen { display: none; }
+.sb-feld .sb-abschrift { min-height: 130px; font-size: 1.02rem; line-height: 1.5; }
+.sb-eintrag { margin-top: 28px; padding-top: 4px; border-top: 1px solid var(--rand); }
+.sb-eintrag h3 { margin: 18px 0 8px; font: 500 1.35rem/1.25 var(--titelschrift); }
+.sb-eintrag .sb-paar { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.sb-eintrag p.sb-tipp { margin: 6px 0; padding: 9px 12px; }
+.sb-erkanntperson { margin: 16px 0 0; padding: 0 0 6px; border: 0; border-bottom: 1px solid var(--zart); }
+.sb-erkanntperson legend { padding: 0; font-weight: 700; }
+.sb-erkanntfelder { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.sb-antwort { margin-top: 16px; padding: 14px 16px; background: var(--tipp); }
+.sb-antwort p + p { margin-top: 6px; }
+.sb-antwort .sb-link { display: inline; min-height: 0; padding: 0; text-align: left; }
+.sb-treffer .sb-antwort { margin: 0; }
+.sb-treffer .sb-antwort p { padding: 0; color: var(--text); }
+.sb-treffer .sb-antwort .sb-leise { color: var(--leise); }
+.sb-treffer .sb-antwort button { display: inline; width: auto; }
+.sb-treffer .sb-antwort .sb-knopf { display: inline-flex; border: 1px solid var(--rand); }
+.sb-treffer .sb-antwort .sb-link { background: none; color: var(--akzent); }
+.sb-beispielfragen { display: grid; justify-items: start; }
+.sb-frageform input#fragetext { font-size: 1.05rem; }
+
 /* ---------- Medien ---------- */
 .sb-kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 .sb-kacheln--gross { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin-top: 20px; }

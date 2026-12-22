@@ -65,6 +65,7 @@ export function lesansicht(k, p) {
     ${lauf.length > 2 ? `<h3>Lebenslauf</h3><ol class="sb-lauf">${lauf.map((l) => `<li><span>${esc(l.datum || "?")}${l.alter ? `<small>${l.alter} J.</small>` : ""}</span><div>${l.ereignis ? `<button class="sb-link" data-zum-ereignis="${l.ereignis}">${esc(l.text)}</button>` : l.person ? `<button class="sb-link" data-person="${l.person}">${esc(l.text)}</button>` : esc(l.text)}${l.ort ? `<small>${esc(l.ort)}</small>` : ""}</div></li>`).join("")}</ol>` : ""}
     ${medien.length ? `<h3>Bilder und Dokumente</h3><div class="sb-kacheln">${medien.map(k.kachel).join("")}</div>` : ""}
     ${p.notiz ? `<h3>Notizen</h3>${p.notiz.split(/\n+/).map((t) => `<p>${esc(t)}</p>`).join("")}` : ""}
+    ${k.hinweiseZu(p.id)}
     ${fragen.length ? `<h3>Offene Fragen</h3>${fragen.map(k.fragezeile).join("")}` : ""}
     ${erwaehnt.length ? `<h3>Kommt vor in</h3>${erwaehnt.map((a) => `<div><button class="sb-link" data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}</button></div>`).join("")}` : ""}
     ${fussnoten.length ? `<h3>Einzelnachweise</h3><ol class="sb-fussnoten">${fussnoten.map((id) => { const q = baum.quellen.get(id); return `<li>${esc([q.titel || "Quelle ohne Titel", q.fundstelle].filter(Boolean).join(", "))}${q.bezug ? ` <span class="sb-leise">(${esc(q.bezug)})</span>` : ""}${/^https?:\/\//i.test(q.url) ? ` <a href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">Digitalisat</a>` : ""}</li>`; }).join("")}</ol>` : ""}
