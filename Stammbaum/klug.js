@@ -178,6 +178,8 @@ export function lebenslauf(baum, id, name) {
       const schon = ehe && liste.find((x) => x.person === ehe.partner && x.rang === 3);
       if (schon) { Object.assign(schon, { ereignis: e.id, datum: schon.datum || e.datum, ort: schon.ort || e.ort }); continue; }
     }
+    const taufe = rolle === "Hauptperson" && /^taufe$/i.test(e.art) && liste.find((x) => x.text === "Taufe");
+    if (taufe) { taufe.ereignis = e.id; continue; }
     const haupt = e.beteiligte.find((b) => b.rolle === "Hauptperson" && b.id !== id);
     dazu(e.datum, e.ort, [rolle === "Hauptperson" ? e.art : `${rolle} bei: ${e.art}${haupt ? ` von ${name(haupt.id)}` : ""}`, e.beschreibung].filter(Boolean).join(". "), 4, { ereignis: e.id });
   }
