@@ -2,7 +2,8 @@ import { Stammbaum } from "./daten.js";
 import { gedcomEinlesen, gedcomSchreiben, gedcomText } from "./gedcom.js";
 import { beispielFuellen } from "./beispiel.js";
 import { DARSTELLUNGEN, FARBEN, LINIENARTEN, STILE, VERSCHIEBBAR, linienpfad, zeichnen } from "./darstellung.js";
-import { doppelungen, freitextVerstehen, geburtSchaetzen, verwandtschaft, zusammenfuehren } from "./klug.js";
+import { GEWICHTE, STRITTIG, abwaegen, doppelungen, freitextVerstehen, geburtSchaetzen, koeffizient, lebenslauf, verwandtschaft, zusammenfuehren } from "./klug.js";
+import { ABFRAGEFELDER, SQL_BEISPIELE, VERGLEICHE, abfragen, alsCsv, jahrestage, sqlLesen, statistik } from "./auswertung.js";
 import { PAPIER, alsHtml, alsPdf, artikelInhalt, buchInhalt, exportkopie, teilbaumBytes, textAlsHtml } from "./export.js";
 import { ARTEN, artikelSeite, entwurf, kiBiographie, kurzfassung, namenVerknuepfen, textZuHtml, verweise, zeitgeschichte } from "./artikel.js";
 import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstand } from "./fragen.js";
@@ -17,7 +18,7 @@ const DATEITYP = [{ description: "Stammbaum (SQLite)", accept: { "application/vn
 const z = {
   baum: null, name: "", handle: null, stand: 0, offen: false, gespeichertUm: null,
   mitte: null, gewaehlt: null, ansicht: "baum", form: "vorfahren", tiefe: 5, vorschlaege: 8, vorschlagFuer: "alle",
-  teil: null, zu: new Set(), artikel: null, schreibt: false, schlagwort: "", stil: "nacht", linien: "eckig", farben: "ohne", anordnung: {}, zoom: 1, sortierung: "name"
+  teil: null, zu: new Set(), artikel: null, schreibt: false, schlagwort: "", ziel: null, treffer: null, ereignisArt: "", offenesEreignis: null, sql: null, abfrage: { alle: true, regeln: [{ feld: "nachname", vergleich: "enthaelt", wert: "" }] }, stil: "haus", linien: "eckig", farben: "ohne", anordnung: {}, zoom: 1, sortierung: "name"
 };
 let SQL = null;
 
@@ -99,6 +100,7 @@ const merker = {
 let entwurfsUhr;
 /** Nach jeder Änderung: Zwischenspeicher neu, Entwurf sichern, Anzeige nachziehen. */
 function geaendert({ blatt = false } = {}) {
+  z.baum.schrittAbschliessen();
   z.baum.laden();
   z.offen = true;
   zeigeStand();
@@ -144,7 +146,7 @@ async function darfErsetzen() {
 function aussehenLesen(baum) {
   let a = {};
   try { a = JSON.parse(baum.info("aussehen") || "{}") || {}; } catch { /* beschädigter Eintrag */ }
-  return { stil: STILE[a.stil] ? a.stil : "nacht", linien: LINIENARTEN[a.linien] ? a.linien : "eckig", farben: FARBEN[a.farben] ? a.farben : "ohne" };
+  return { stil: STILE[a.stil] ? a.stil : "haus", linien: LINIENARTEN[a.linien] ? a.linien : "eckig", farben: FARBEN[a.farben] ? a.farben : "ohne" };
 }
 
 const anordnungsname = () => `anordnung:${z.form}:${z.teil ?? z.mitte}`;
@@ -159,10 +161,11 @@ function baumEinsetzen(baum, { name, handle = null, stand = 0, offen = false, pr
   clearTimeout(entwurfsUhr);
   z.baum?.schliessen();
   bilderLeeren();
-  Object.assign(z, { baum, name, handle, stand, offen, probe, gespeichertUm: null, ansicht: "baum", form: DARSTELLUNGEN[baum.info("darstellung")] ? baum.info("darstellung") : "vorfahren", zoom: 1, vorschlaege: 8, vorschlagFuer: "alle", teil: null, zu: new Set(), artikel: null, schreibt: false, schlagwort: "", ...aussehenLesen(baum) });
+  Object.assign(z, { baum, name, handle, stand, offen, probe, gespeichertUm: null, ansicht: "baum", form: DARSTELLUNGEN[baum.info("darstellung")] ? baum.info("darstellung") : "vorfahren", zoom: 1, vorschlaege: 8, vorschlagFuer: "alle", teil: null, zu: new Set(), artikel: null, schreibt: false, schlagwort: "", ziel: null, treffer: null, ereignisArt: "", offenesEreignis: null, sql: null, abfrage: { alle: true, regeln: [{ feld: "nachname", vergleich: "enthaelt", wert: "" }] }, ...aussehenLesen(baum) });
   const gemerkt = Number(baum.info("mittelpunkt"));
   z.mitte = baum.personen.has(gemerkt) ? gemerkt : [...baum.personen.keys()][0] ?? null;
   z.gewaehlt = z.mitte;
+  baum.mitschneiden();
   document.body.classList.remove("blatt-offen");
   zeigeWerk();
 }
@@ -340,11 +343,11 @@ function leereTafel() {
   const linien = [];
   const zeichne = (gen, y, hoehe) => {
     const x = gen * 138 + 4;
-    kaesten.push(`<rect x="${x}" y="${y - 19}" width="104" height="38" rx="3" fill="#111418" stroke="${gen ? "#334155" : "#d3ad6b"}" stroke-width="${gen ? 1 : 2}" opacity="${1 - gen * 0.17}"/><text x="${x + 52}" y="${y + 6}" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="16" fill="#d3ad6b" opacity="${1 - gen * 0.2}">${2 ** gen + index[gen]++}</text>`);
+    kaesten.push(`<rect x="${x}" y="${y - 19}" width="104" height="38" rx="3" fill="var(--tafel)" stroke="${gen ? "var(--tafelrand)" : "var(--messing)"}" stroke-width="${gen ? 1 : 2}" opacity="${1 - gen * 0.17}"/><text x="${x + 52}" y="${y + 6}" text-anchor="middle" font-family="Alegreya, Georgia, serif" font-size="16" fill="var(--messing)" opacity="${1 - gen * 0.2}">${2 ** gen + index[gen]++}</text>`);
     if (gen === 3) return;
     for (const richtung of [-1, 1]) {
       const zielY = y + (richtung * hoehe) / 4;
-      linien.push(`<path d="M${x + 104} ${y}h17V${zielY}h17" fill="none" stroke="#d3ad6b" opacity="${0.8 - gen * 0.2}"/>`);
+      linien.push(`<path d="M${x + 104} ${y}h17V${zielY}h17" fill="none" stroke="var(--messing)" opacity="${0.8 - gen * 0.2}"/>`);
       zeichne(gen + 1, zielY, hoehe / 2);
     }
   };
@@ -366,27 +369,39 @@ async function zeigeStart() {
         <div class="sb-start__knoepfe"><button class="sb-knopf sb-knopf--haupt" data-tun="oeffnen">Datei öffnen</button><button class="sb-knopf" data-tun="neu">Neuen Stammbaum beginnen</button></div>
         <button class="sb-link" data-tun="beispiel">Erst mit einer Beispielfamilie ausprobieren</button>
       </div>
-      ${leereTafel()}
+      <div class="sb-start__bild">${leereTafel()}</div>
     </section>
     <section class="sb-erklaerung">
       <div><h2>Die Datei gehört dir</h2><p>Der Stammbaum ist eine SQLite-Datenbank auf deinem Gerät. Die Seite lädt sie nirgendwohin hoch. Leg Sicherungskopien an, denn eine zweite Fassung gibt es sonst nicht.</p></div>
       <div><h2>Speichern je nach Browser</h2><p>Chrome und Edge am Computer schreiben direkt in deine Datei zurück. In Firefox, Safari und am Handy lädst du beim Speichern eine neue Fassung herunter und öffnest beim nächsten Mal diese.</p></div>
       <div><h2>Umstieg von anderen Programmen</h2><p>GEDCOM-Dateien (.ged) aus anderen Ahnenprogrammen kannst du direkt öffnen. Exportieren geht ebenso, auf Wunsch ohne die Daten lebender Personen.</p></div>
+      <p class="sb-fusszeile"><a href="https://datenflix007.github.io/">Zur Webseite von Datenflix007</a><button class="sb-link" data-tun="thema">Hell oder dunkel</button></p>
     </section>`;
 }
 
 /* ---------- Arbeitsfläche ---------- */
 
-const REITER = { baum: "Stammbaum", personen: "Personen", artikel: "Artikel", medien: "Bilder & Dokumente", weiter: "Weiterforschen" };
+const zeichen = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const REITER = {
+  ueberblick: ["Überblick", "M4 20V10M10 20V4M16 20v-8M21 20H3"],
+  baum: ["Stammbaum", "M9 12h3M12 6v12M12 6h3M12 18h3M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6z"],
+  personen: ["Personen", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6.500 7-6.500s7 2.500 7 6.500M16 3.500a4 4 0 0 1 0 7M18.500 15c2.200.900 3.500 3 3.500 6"],
+  ereignisse: ["Ereignisse", "M4 5h16v16H4zM4 10h16M8 2v5M16 2v5M8 14h3M8 17h7"],
+  artikel: ["Artikel", "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"],
+  medien: ["Medien", "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.010"],
+  weiter: ["Forschen", "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21"],
+  abfragen: ["Abfragen", "M4 5h16M7 11h10M10 17h4"]
+};
 
 function zeigeWerk() {
   document.title = `${z.name} · Ahnenforschung`;
   app.innerHTML = `
     <div class="sb-werk">
+      <nav class="sb-reiter" aria-label="Bereiche">${Object.entries(REITER).map(([schluessel, [text, bild]]) => `<button data-reiter="${schluessel}">${zeichen(bild)}<span>${text}</span></button>`).join("")}<a class="sb-heim" href="https://datenflix007.github.io/" title="Zur Webseite von Datenflix007">Datenflix007</a></nav>
       <div class="sb-leiste">
         <div class="sb-datei"><strong id="dateiname"></strong><span id="dateistand"></span></div>
-        <nav class="sb-reiter" aria-label="Ansicht">${Object.entries(REITER).map(([schluessel, text]) => `<button data-reiter="${schluessel}">${esc(text)}</button>`).join("")}</nav>
-        <div class="sb-suche"><input type="search" id="suche" placeholder="Person oder Artikel suchen" aria-label="Person oder Artikel suchen" autocomplete="off"><div class="sb-treffer" id="treffer" hidden></div></div>
+        <div class="sb-schritte"><button data-tun="rueckgaengig" id="rueck" aria-label="Rückgängig">${zeichen("M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")}</button><button data-tun="wiederholen" id="vor" aria-label="Wiederholen">${zeichen("M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3")}</button></div>
+        <div class="sb-suche"><input type="search" id="suche" role="combobox" aria-expanded="false" aria-controls="treffer" placeholder="Suchen oder Befehl (Strg+K)" aria-label="Personen, Artikel und Befehle suchen" autocomplete="off"><div class="sb-treffer" id="treffer" role="listbox" hidden></div></div>
         <button class="sb-knopf sb-knopf--haupt" id="speichern" data-tun="speichern">Speichern</button>
         <details class="sb-menue"><summary class="sb-knopf">Menü</summary><div>
           <button data-tun="speichern-unter">Speichern unter</button>
@@ -395,11 +410,12 @@ function zeigeWerk() {
           <button data-tun="export">Als PDF oder HTML exportieren<small>Die aktuelle Darstellung oder den Teilbaum</small></button>
           <button data-tun="ged-alle">Als GEDCOM exportieren<small>Alle Personen, ohne Bilder und Dokumente</small></button>
           <button data-tun="ged-schutz">GEDCOM zum Weitergeben<small>Möglicherweise Lebende ohne Namen und Daten</small></button>
+          <button data-tun="thema">Hell oder dunkel umschalten</button>
           <button data-tun="oeffnen">Andere Datei öffnen</button>
           <button data-tun="schliessen">Stammbaum schließen</button>
         </div></details>
       </div>
-      <section class="sb-ansicht" id="ansicht" aria-label="Stammbaum"></section>
+      <section class="sb-ansicht" id="ansicht" aria-label="Arbeitsbereich"></section>
       <aside class="sb-blatt" id="blatt" aria-label="Personenblatt"></aside>
     </div>`;
   zeigeStand();
@@ -414,6 +430,11 @@ function zeigeStand() {
   stand.textContent = z.offen ? "Nicht gespeicherte Änderungen" : z.gespeichertUm ? `Gespeichert um ${uhrzeit(z.gespeichertUm)}` : mehrzahl(z.baum.personen.size, "Person", "Personen");
   stand.classList.toggle("ist-offen", z.offen);
   $("#speichern").classList.toggle("ist-ruhig", !z.offen);
+  for (const [id, liste, wort] of [["#rueck", z.baum.schritte, "Rückgängig"], ["#vor", z.baum.spaeter, "Wiederholen"]]) {
+    const letzter = liste[liste.length - 1];
+    $(id).disabled = !letzter;
+    $(id).title = letzter ? `${wort}: ${letzter.text}` : wort;
+  }
 }
 
 function zeigeAnsicht({ zentrieren = false } = {}) {
@@ -422,6 +443,9 @@ function zeigeAnsicht({ zentrieren = false } = {}) {
   else if (z.ansicht === "medien") zeigeMedien();
   else if (z.ansicht === "artikel") zeigeArtikel();
   else if (z.ansicht === "personen") zeigePersonen();
+  else if (z.ansicht === "ueberblick") zeigeUeberblick();
+  else if (z.ansicht === "ereignisse") zeigeEreignisse();
+  else if (z.ansicht === "abfragen") zeigeAbfragen();
   else zeigeWeiter();
 }
 
@@ -443,11 +467,14 @@ function zeigeBaum(zentrieren) {
   const aussehenOffen = $(".sb-aussehen", flaeche)?.open;
   flaeche.innerHTML = `<div class="sb-formen" role="group" aria-label="Darstellung">${Object.entries(DARSTELLUNGEN).map(([f, text]) => `<button data-form-wahl="${f}" aria-pressed="${f === z.form}">${text}</button>`).join("")}</div>
     ${z.teil ? `<div class="sb-teilleiste"><span>Teilbaum von <strong>${esc(langname(person(z.teil)))}</strong></span><button class="sb-link" data-tun="teil-ende">Ganzen Stammbaum zeigen</button></div>` : ""}
+    ${z.form === "verbindung" ? verbindungsleiste() : ""}
+    ${z.treffer ? `<div class="sb-teilleiste"><span>${mehrzahl(z.treffer.size, "Treffer ist", "Treffer sind")} hervorgehoben</span><button class="sb-link" data-tun="treffer-weg">Hervorhebung aufheben</button></div>` : ""}
+    ${plan.legende ? `<div class="sb-teilleiste sb-legende">${plan.legende.map(([k, t]) => `<span><svg width="26" height="8" aria-hidden="true"><path class="${k}" d="M0 4H26"/></svg>${t}</span>`).join("")}</div>` : ""}
     ${plan.hinweis ? `<div class="sb-teilleiste">${esc(plan.hinweis)}</div>` : ""}
     <div class="sb-rolle" data-stil="${z.stil}" tabindex="-1"><div class="sb-huelle${plan.mittig ? " ist-mittig" : ""}"><div class="sb-baum${VERSCHIEBBAR.has(z.form) ? " ist-beweglich" : ""}">${plan.html}</div></div></div>
     <div class="sb-werkzeug"><button class="sb-knopf" data-tun="kleiner" aria-label="Verkleinern">−</button><button class="sb-knopf" data-tun="groesser" aria-label="Vergrößern">+</button><button class="sb-knopf" data-tun="einpassen">Einpassen</button>
     <select id="tiefe" aria-label="Angezeigte Generationen">${[3, 4, 5, 7, 10, 99].map((n) => `<option value="${n}"${n === z.tiefe ? " selected" : ""}>${n === 99 ? "Alle Generationen" : `${n} Generationen`}</option>`).join("")}</select>
-    <details class="sb-aussehen"${aussehenOffen ? " open" : ""}><summary class="sb-knopf">Aussehen</summary><div>${wahl("stil", "Stil", STILE)}${VERSCHIEBBAR.has(z.form) ? wahl("linien", "Linien", LINIENARTEN) : ""}${["liste", "orte"].includes(z.form) ? "" : wahl("farben", "Farben zeigen", FARBEN)}${VERSCHIEBBAR.has(z.form) ? '<p class="sb-leise">Knoten lassen sich ziehen. Mit gedrückter Umschalttaste kommt der ganze Zweig mit. Auf dem Handy: kurz halten, dann ziehen.</p>' : ""}${geordnet ? '<button class="sb-link" data-tun="anordnung-weg">Anordnung zurücksetzen</button>' : ""}</div></details>
+    <details class="sb-aussehen"${aussehenOffen ? " open" : ""}><summary class="sb-knopf">Aussehen</summary><div>${wahl("stil", "Stil", STILE)}${VERSCHIEBBAR.has(z.form) && z.form !== "netz" ? wahl("linien", "Linien", LINIENARTEN) : ""}${["liste", "orte"].includes(z.form) ? "" : wahl("farben", "Farben zeigen", FARBEN)}${VERSCHIEBBAR.has(z.form) ? '<p class="sb-leise">Knoten lassen sich ziehen. Mit gedrückter Umschalttaste kommt der ganze Zweig mit. Auf dem Handy: kurz halten, dann ziehen.</p>' : ""}${geordnet ? '<button class="sb-link" data-tun="anordnung-weg">Anordnung zurücksetzen</button>' : ""}</div></details>
     <button class="sb-knopf" data-tun="export">Exportieren</button></div>`;
   const rolle = $(".sb-rolle", flaeche);
   const element = $(".sb-baum", flaeche);
@@ -463,6 +490,15 @@ function zeigeBaum(zentrieren) {
     rolle.scrollTop = plan.mitteY * z.zoom - rolle.clientHeight / 2;
     if (z.form !== "vorfahren" && z.form !== "nachfahren") rolle.scrollLeft = plan.mitteX * z.zoom - rolle.clientWidth / 2;
   }
+}
+
+function verbindungsleiste() {
+  const start = z.teil ?? z.mitte;
+  const ziel = z.ziel && person(z.ziel);
+  const v = ziel && z.ziel !== start ? verwandtschaft(z.baum, start, z.ziel) : null;
+  const k = ziel && z.ziel !== start ? koeffizient(z.baum, start, z.ziel) : 0;
+  return `<div class="sb-teilleiste"><label class="sb-inline">Verbindung von ${esc(vollname(person(start)))} zu <input id="ziel" list="alleNamen" autocomplete="off" placeholder="Namen eintippen und auswählen" value="${ziel && z.ziel !== start ? esc(listenname(ziel)) : ""}"></label>
+    <span>${!ziel || z.ziel === start ? "Wähle eine zweite Person." : v ? `<strong>${esc(v.wort)}</strong>${k ? `, rechnerisch ${(k * 100).toLocaleString("de-DE", { maximumFractionDigits: 2 })} % gemeinsames Erbgut` : ""}` : "Keine Verwandtschaft mit eigenem Namen, der Weg ist unten zu sehen, falls es einen gibt."}</span></div>`;
 }
 
 /** Überträgt Zoom und Größe auf die Zeichenfläche. */
@@ -501,7 +537,7 @@ async function exportieren() {
       <label class="sb-feld">Format<select name="format"><option value="pdf">PDF zum Drucken und Verschicken</option><option value="html">HTML-Seite zum Anklicken und Zoomen</option><option value="sqlite">Stammbaum-Datei nur mit diesen Personen</option></select></label>
       <div data-nur="pdf html"><label class="sb-feld">Titel<input name="titel" value="${esc(`Stammbaum ${name}`)}" autocomplete="off"></label></div>
       <div data-nur="pdf">${z.form === "liste" ? '<p class="sb-leise" style="margin-top:10px">Die Ahnenliste wird auf A4-Seiten umbrochen.</p>' : `<label class="sb-feld">Papier<select name="papier">${Object.entries(PAPIER).map((o) => option(o, "plakat")).join("")}</select></label>`}</div>
-      <div data-nur="pdf html"><label class="sb-feld">Stil<select name="stil">${Object.entries(STILE).map((o) => option(o, z.stil === "nacht" ? "papier" : z.stil)).join("")}</select></label></div>
+      <div data-nur="pdf html"><label class="sb-feld">Stil<select name="stil">${Object.entries(STILE).filter(([w]) => w !== "haus").map((o) => option(o, ["nacht", "haus"].includes(z.stil) ? "papier" : z.stil)).join("")}</select></label></div>
       <div data-nur="html"><label class="sb-haken"><input type="checkbox" name="notizen">Biographien, Notizen und Quellen mitnehmen</label></div>
       <div>${lebend ? `<label class="sb-haken"><input type="checkbox" name="schutz">${mehrzahl(lebend, "möglicherweise lebende Person", "möglicherweise lebende Personen")} ohne Namen und Daten zeigen</label><p class="sb-leise" style="font-size:.86rem">Empfohlen, wenn du die Datei weitergibst oder veröffentlichst.</p>` : ""}</div>`,
     vorbereiten: (formular) => {
@@ -540,6 +576,236 @@ async function exportieren() {
     kopie?.schliessen();
   }
 }
+
+/* ---------- Überblick ---------- */
+
+const zahl = (n, stellen = 0) => n.toLocaleString("de-DE", { maximumFractionDigits: stellen });
+
+/** Waagerechte Balken mit direkter Beschriftung; eine Reihe, eine Farbe. */
+function balken(zeilen, { max = Math.max(1, ...zeilen.map((r) => r.wert)), leer = "Noch keine Daten." } = {}) {
+  if (!zeilen.length) return `<p class="sb-leise">${leer}</p>`;
+  return `<div class="sb-balkenliste">${zeilen.map((r) => `<div title="${esc(r.titel || `${r.name}: ${r.text}`)}"><span>${r.klick ? `<button class="sb-link" ${r.klick}>${esc(r.name)}</button>` : esc(r.name)}</span><i><b style="width:${Math.max(r.wert ? 0.8 : 0, (r.wert / max) * 100)}%"></b></i><em>${esc(r.text)}</em></div>`).join("")}</div>`;
+}
+
+function zeigeUeberblick() {
+  const flaeche = $("#ansicht");
+  const s = statistik(z.baum, z.mitte);
+  const nr = (id) => `<button class="sb-link" data-person="${id}">${esc(vollname(person(id)))}</button>`;
+  const gen = ["Ausgangsperson", "Eltern", "Großeltern", "Urgroßeltern", "Ururgroßeltern"];
+  const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+  const maxMonat = Math.max(1, ...s.monate);
+  const tage = jahrestage(z.baum);
+  const suche = (feld, wert) => `data-schnellabfrage="${feld}" data-wert="${esc(wert)}"`;
+  const saetze = [];
+  if (s.frueheste) saetze.push(`Am weitesten zurück reicht die Linie bis zu ${nr(s.frueheste[0])}, geboren ${esc(person(s.frueheste[0]).geburt_datum || person(s.frueheste[0]).taufe_datum || `um ${s.frueheste[1]}`)}.`);
+  if (s.aelteste) saetze.push(`Das höchste belegte Alter erreichte ${nr(s.aelteste.id)} mit etwa ${s.aelteste.alter} Jahren.`);
+  if (s.heiratsalter.anzahl) saetze.push(`Geheiratet wurde im Schnitt ${[s.heiratsalter.w && `mit ${zahl(s.heiratsalter.w, 1)} Jahren (Frauen)`, s.heiratsalter.m && `mit ${zahl(s.heiratsalter.m, 1)} Jahren (Männer)`].filter(Boolean).join(" und ")}.`);
+  if (s.kinder.paare) saetze.push(`Auf eine Ehe kommen im Schnitt ${zahl(s.kinder.mittel, 1)} bekannte Kinder.`);
+  if (s.schwund.plaetze > s.schwund.verschieden) saetze.push(`Ahnenschwund: ${s.schwund.plaetze} Plätze der Ahnentafel verteilen sich auf ${s.schwund.verschieden} verschiedene Personen.`);
+  const schritte = [...z.baum.schritte].slice(-12).reverse();
+  const stamm = z.baum.stammdaten();
+  const oben = $(".sb-liste", flaeche)?.scrollTop || 0;
+  flaeche.innerHTML = `<div class="sb-liste sb-ueberblick"><h2 class="sb-titel">${esc(stamm.titel || z.name.replace(/\.[^.]+$/, ""))}</h2>
+    <p>${[mehrzahl(z.baum.personen.size, "Person", "Personen"), mehrzahl(z.baum.ereignisse.size, "Ereignis", "Ereignisse"), mehrzahl(z.baum.quellen.size, "Quelle", "Quellen"), mehrzahl(z.baum.medien.size, "Anhang", "Anhänge"), mehrzahl(z.baum.artikel.size, "Text", "Texte")].join(", ")}</p>
+    <div class="sb-felder">
+      <section class="ist-breit"><h3>Wie weit ist die Ahnentafel?</h3><p class="sb-leise">Bekannte Vorfahren von ${z.mitte ? esc(vollname(person(z.mitte))) : "niemandem"} je Generation, gemessen an allen möglichen Plätzen.</p>
+        ${balken(s.generationen.slice(1, 10).map((g) => ({ name: gen[g.g] || `${g.g + 1}. Generation`, wert: g.bekannt / g.moeglich, text: `${zahl(g.bekannt)} von ${zahl(g.moeglich)}` })), { max: 1, leer: "Noch keine Vorfahren eingetragen." })}</section>
+      <section class="ist-breit"><h3>Wie gut ist sie belegt?</h3><p class="sb-leise">Anteil der bekannten Vorfahren.</p>
+        ${balken(s.guete.filter(([, g]) => g.von).map(([name, g]) => ({ name, wert: g.hat / g.von, text: `${g.hat} von ${g.von}` })), { max: 1, leer: "Noch keine Vorfahren eingetragen." })}</section>
+      ${saetze.length ? `<section><h3>Auffälliges</h3><ul>${saetze.map((t) => `<li>${t}</li>`).join("")}</ul></section>` : ""}
+      <section><h3>Jahrestage in den nächsten zwei Wochen</h3>${tage.length ? `<ul>${tage.map((t) => `<li><strong>${t.in === 0 ? "Heute" : t.tag}</strong> ${nr(t.person)}, ${t.text}${t.jahre ? ` vor ${t.jahre} Jahren` : ""}</li>`).join("")}</ul>` : '<p class="sb-leise">Keine mit genauem Datum.</p>'}</section>
+      <section><h3>Lebensdauer nach Geburtszeit</h3>${balken(s.lebensdauer.map((l) => ({ name: `${l.von}–${l.von + 24}`, wert: l.mittel, text: `${zahl(l.mittel, 0)} Jahre`, titel: `Geboren ${l.von} bis ${l.von + 24}: im Mittel ${zahl(l.mittel, 1)} Jahre, ${mehrzahl(l.anzahl, "Person", "Personen")}` })), { max: 100, leer: "Dafür braucht es Personen mit Geburts- und Todesjahr." })}</section>
+      <section><h3>Geburten im Jahreslauf</h3>${s.monate.some(Boolean) ? `<div class="sb-saeulen" role="img" aria-label="${s.monate.map((n, i) => `${monate[i]} ${n}`).join(", ")}">${s.monate.map((n, i) => `<div title="${monate[i]}: ${mehrzahl(n, "Geburt", "Geburten")}"><em>${n || ""}</em><b style="height:${(n / maxMonat) * 92}px"></b><span>${monate[i]}</span></div>`).join("")}</div>` : '<p class="sb-leise">Dafür braucht es tagesgenaue Geburtsdaten.</p>'}</section>
+      <section><h3>Häufigste Geburtsnamen</h3>${balken(s.nachnamen.map(([name, n]) => ({ name, wert: n, text: String(n), klick: suche("nachname", name) })))}</section>
+      <section><h3>Häufigste Orte</h3>${balken(s.orte.map(([name, n]) => ({ name, wert: n, text: String(n), klick: suche("ort", name) })))}</section>
+      <section><h3>Berufe</h3>${balken(s.berufe.map(([name, n]) => ({ name, wert: n, text: String(n), klick: suche("beruf", name) })), { leer: "Noch keine Berufe eingetragen." })}</section>
+      <section><h3>Verlauf dieser Sitzung</h3>${schritte.length ? `<ol class="sb-verlauf">${schritte.map((t) => `<li><time>${uhrzeit(new Date(t.zeit))}</time> ${esc(t.text)}</li>`).join("")}</ol><p class="sb-leise">Strg+Z nimmt den obersten Schritt zurück.</p>` : '<p class="sb-leise">Noch keine Änderungen.</p>'}</section>
+    </div></div>`;
+  $(".sb-liste", flaeche).scrollTop = oben;
+}
+
+/* ---------- Ereignisse ---------- */
+
+const EREIGNISARTEN = ["Taufe", "Heirat", "Konfirmation", "Umzug", "Wohnort", "Ausbildung", "Beruf", "Militärdienst", "Auswanderung", "Einwanderung", "Hauskauf", "Volkszählung", "Ehrung", "Testament", "Begräbnis", "Verbindung", "Sonstiges"];
+const ROLLEN = ["Hauptperson", "Pate", "Patin", "Trauzeuge", "Trauzeugin", "Zeuge", "Zeugin", "Vormund", "Geistlicher", "Anzeigende Person", "Arbeitgeber", "Nachbar", "Mitreisend", "Beteiligt"];
+
+function ereignisblock(e) {
+  const quellen = [...z.baum.quellen.values()].filter((q) => e.beteiligte.some((b) => b.id === q.person_id) || q.id === e.quelle_id);
+  return `<details class="sb-ereignis" data-ereignis="${e.id}"${z.offenesEreignis === e.id ? " open" : ""}><summary><span class="sb-ereigniszeit">${esc(e.datum || "ohne Datum")}</span><span><b>${esc(e.art)}</b> ${e.beteiligte.map((b) => `${esc(vollname(person(b.id)))}${b.rolle === "Hauptperson" ? "" : ` <span class="sb-leise">(${esc(b.rolle)})</span>`}`).join(", ")}${e.ort ? ` <span class="sb-leise">in ${esc(e.ort)}</span>` : ""}</span></summary>
+    <div class="sb-paar">${eingabe("ereignis", e.id, "art", "Art", e.art, 'list="ereignisarten"')}${eingabe("ereignis", e.id, "datum", "Datum", e.datum)}</div>
+    <div class="sb-paar">${eingabe("ereignis", e.id, "ort", "Ort", e.ort)}<label class="sb-feld">Quelle<select data-tabelle="ereignis" data-id="${e.id}" data-feld="quelle_id"><option value="">Keine</option>${quellen.map((q) => `<option value="${q.id}"${q.id === e.quelle_id ? " selected" : ""}>${esc(textKuerzen([q.titel || "Quelle ohne Titel", q.fundstelle].filter(Boolean).join(", "), 60))}</option>`).join("")}</select></label></div>
+    <label class="sb-feld" style="margin-top:10px">Beschreibung<textarea data-tabelle="ereignis" data-id="${e.id}" data-feld="beschreibung">${esc(e.beschreibung)}</textarea></label>
+    <p class="sb-leise" style="margin-top:12px">Beteiligte</p>
+    ${e.beteiligte.map((b) => `<div class="sb-zeile"><span><button class="sb-link" data-person="${b.id}">${esc(vollname(person(b.id)))}</button> <span class="sb-leise">${esc(b.rolle)}</span></span><button class="sb-loesen" data-beteiligt-weg="${e.id}-${b.id}" data-rolle="${esc(b.rolle)}">Entfernen</button></div>`).join("")}
+    <form class="sb-beteiligen" data-form="beteiligen" data-id="${e.id}"><input name="wer" list="alleNamen" autocomplete="off" aria-label="Person" placeholder="Person aus dem Stammbaum"><input name="rolle" list="rollen" autocomplete="off" aria-label="Rolle" placeholder="Rolle, z. B. Pate"><button class="sb-knopf">Hinzufügen</button></form>
+    <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--gefahr" data-weg="ereignis" data-id="${e.id}">Ereignis löschen</button></div></details>`;
+}
+const ereignislisten = () => `<datalist id="ereignisarten">${[...new Set([...EREIGNISARTEN, ...[...z.baum.ereignisse.values()].map((e) => e.art)])].map((a) => `<option value="${esc(a)}">`).join("")}</datalist><datalist id="rollen">${[...new Set([...ROLLEN, ...[...z.baum.ereignisse.values()].flatMap((e) => e.beteiligte.map((b) => b.rolle))])].map((a) => `<option value="${esc(a)}">`).join("")}</datalist>`;
+
+function zeigeEreignisse() {
+  const flaeche = $("#ansicht");
+  const oben = $(".sb-liste", flaeche)?.scrollTop || 0;
+  const alle = [...z.baum.ereignisse.values()];
+  const arten = [...new Set(alle.map((e) => e.art))].sort((a, b) => a.localeCompare(b, "de"));
+  if (z.ereignisArt && !arten.includes(z.ereignisArt)) z.ereignisArt = "";
+  const jahr4 = (e) => Number(e.datum.match(/\d{4}/)?.[0]) || 9999;
+  const gezeigt = alle.filter((e) => !z.ereignisArt || e.art === z.ereignisArt).sort((a, b) => jahr4(a) - jahr4(b));
+  flaeche.innerHTML = `<div class="sb-liste"><h2>Ereignisse</h2><p>Alles, was über Geburt, Heirat und Tod hinausgeht: Umzüge, Ausbildung, Militärdienst. Trägst du Paten, Zeugen oder Vormünder ein, erscheinen sie in der Darstellung „Netzwerk“.</p>
+    <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--haupt" data-tun="ereignis-neu">${z.gewaehlt ? `Ereignis zu ${esc(textKuerzen(vollname(person(z.gewaehlt)), 28))}` : "Ereignis anlegen"}</button></div>
+    ${arten.length > 1 ? `<div class="sb-knoepfe" role="group" aria-label="Art">${arten.map((a) => `<button class="sb-wort" data-ereignisart="${esc(a)}" aria-pressed="${a === z.ereignisArt}">${esc(a)}</button>`).join("")}</div>` : ""}
+    <div class="sb-ereignisse">${gezeigt.slice(0, 500).map(ereignisblock).join("")}</div>${gezeigt.length > 500 ? `<p>und ${gezeigt.length - 500} weitere</p>` : ""}${ereignislisten()}</div>`;
+  $(".sb-liste", flaeche).scrollTop = oben;
+}
+
+async function ereignisNeu() {
+  if (!z.gewaehlt) { melden("Wähle zuerst eine Person."); return; }
+  const w = await fragen({
+    titel: `Ereignis zu ${vollname(person(z.gewaehlt))}`, knopf: "Anlegen",
+    inhalt: `<label class="sb-feld">Art<input name="art" list="arten2" autocomplete="off" autofocus placeholder="z. B. Umzug"></label><datalist id="arten2">${EREIGNISARTEN.map((a) => `<option value="${a}">`).join("")}</datalist>
+      <div class="sb-paar" style="margin-top:12px"><label class="sb-feld">Datum<input name="datum" autocomplete="off"></label><label class="sb-feld">Ort<input name="ort" list="orte" autocomplete="off"></label></div>
+      <label class="sb-feld">Beschreibung<textarea name="beschreibung"></textarea></label>
+      <div class="sb-oder"><label class="sb-feld">Weitere Person, etwa Pate oder Zeugin<input name="wer" list="alleNamen" autocomplete="off"></label><label class="sb-feld">Rolle dieser Person<input name="rolle" list="rollen2" autocomplete="off"></label><datalist id="rollen2">${ROLLEN.map((a) => `<option value="${a}">`).join("")}</datalist></div>`,
+    senden: (x) => {
+      if (!x.art.trim()) throw new Error("Um was für ein Ereignis geht es? Trage eine Art ein.");
+      const nr = x.wer.trim() ? nummerAusListe(x.wer) : null;
+      if (x.wer.trim() && !nr) throw new Error("Wähle die weitere Person aus der Vorschlagsliste oder leere das Feld.");
+      return { ...x, nr };
+    }
+  });
+  if (!w) return;
+  const id = z.baum.transaktion(() => {
+    const e = z.baum.einfuegen("ereignis", { art: w.art.trim(), datum: w.datum.trim(), ort: w.ort.trim(), beschreibung: w.beschreibung.trim() });
+    z.baum.beteiligen(e, z.gewaehlt);
+    if (w.nr) z.baum.beteiligen(e, w.nr, w.rolle.trim() || "Beteiligt");
+    return e;
+  });
+  z.offenesEreignis = id;
+  geaendert({ blatt: true });
+}
+
+/* ---------- Aussagen abwägen ---------- */
+
+function aussagenblock(p) {
+  const felder = abwaegen(z.baum, p.id);
+  const quellen = z.baum.q("SELECT * FROM quelle WHERE person_id = ? ORDER BY id", [p.id]);
+  return `${felder.map((f) => `<div class="sb-streit"><h4>${esc(f.name)}</h4>
+    ${f.werte.map((w, i) => `<div class="sb-behauptung${i === 0 && f.klar ? " ist-vorn" : ""}"><div class="sb-zeile"><b>${esc(w.wert || "ohne Angabe")}</b><span class="sb-leise">${mehrzahl(w.punkte, "Punkt", "Punkte")}</span></div>
+      ${w.aussagen.map((a) => `<details><summary>${esc(a.quelle_id && z.baum.quellen.has(a.quelle_id) ? z.baum.quellen.get(a.quelle_id).titel || "Quelle ohne Titel" : "Ohne Quelle")}${a.begruendung ? `: ${esc(textKuerzen(a.begruendung, 60))}` : ""}</summary>
+        ${eingabe("aussage", a.id, "wert", "Angabe", a.wert)}
+        <label class="sb-feld">Quelle<select data-tabelle="aussage" data-id="${a.id}" data-feld="quelle_id"><option value="">Keine</option>${quellen.map((q) => `<option value="${q.id}"${q.id === a.quelle_id ? " selected" : ""}>${esc(textKuerzen(q.titel || "Quelle ohne Titel", 60))}</option>`).join("")}</select></label>
+        ${auswahl("aussage", a.id, "gewicht", "Beweiskraft", a.gewicht, GEWICHTE)}
+        ${eingabe("aussage", a.id, "begruendung", "Warum?", a.begruendung)}
+        <button class="sb-loesen" data-weg="aussage" data-id="${a.id}">Angabe löschen</button></details>`).join("")}</div>`).join("")}
+    ${f.abweichend ? `<p class="sb-leise">Eingetragen ist „${esc(f.aktuell || "nichts")}“, besser belegt ist „${esc(f.werte[0].wert)}“. <button class="sb-link" data-uebernimm="${f.feld}" data-wert="${esc(f.werte[0].wert)}">Übernehmen</button></p>` : f.klar ? "" : '<p class="sb-leise">Gleichstand: Beide Angaben sind gleich gut belegt.</p>'}</div>`).join("")}
+    <div class="sb-knoepfe"><button class="sb-knopf" data-tun="aussage-neu">${felder.length ? "Weitere Angabe festhalten" : "Widersprüchliche Angaben festhalten"}</button></div>`;
+}
+
+async function aussageNeu() {
+  const p = person(z.gewaehlt);
+  const quellen = z.baum.q("SELECT * FROM quelle WHERE person_id = ? ORDER BY id", [p.id]);
+  const quellwahl = (name) => `<label class="sb-feld">Quelle<select name="${name}"><option value="">Keine</option>${quellen.map((q) => `<option value="${q.id}">${esc(textKuerzen([q.titel || "Quelle ohne Titel", q.fundstelle].filter(Boolean).join(", "), 70))}</option>`).join("")}</select></label>`;
+  const w = await fragen({
+    titel: "Angabe festhalten", knopf: "Festhalten",
+    inhalt: `<p class="sb-leise">Wenn Quellen sich widersprechen, halte jede Angabe einzeln fest. Die Seite wägt sie nach Beweiskraft ab.</p>
+      <label class="sb-feld">Worum geht es?<select name="feld">${Object.entries(STRITTIG).map(([k, t]) => `<option value="${k}"${k === "geburt_datum" ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="sb-feld">Angabe laut Quelle<input name="wert" autocomplete="off" autofocus></label>${quellwahl("quelle_id")}
+      <label class="sb-feld">Beweiskraft<select name="gewicht">${GEWICHTE.map(([k, t]) => `<option value="${k}"${k === 2 ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="sb-feld">Warum schätzt du das so ein?<input name="begruendung" autocomplete="off"></label>
+      <label class="sb-haken"><input type="checkbox" name="bisher" checked>Die bisher eingetragene Angabe als zweite Aussage aufnehmen, falls sie fehlt</label>`,
+    senden: (x) => { if (!x.wert.trim()) throw new Error("Trage ein, was die Quelle angibt."); return x; }
+  });
+  if (!w) return;
+  z.baum.transaktion(() => {
+    const schon = (z.baum.aussagenVon.get(p.id) || []).filter((a) => a.feld === w.feld).map((a) => a.wert.toLowerCase());
+    if (w.bisher && p[w.feld] && p[w.feld].toLowerCase() !== w.wert.trim().toLowerCase() && !schon.includes(p[w.feld].toLowerCase())) z.baum.einfuegen("aussage", { person_id: p.id, feld: w.feld, wert: p[w.feld], gewicht: 2, begruendung: "Bisherige Angabe" });
+    z.baum.einfuegen("aussage", { person_id: p.id, feld: w.feld, wert: w.wert.trim(), quelle_id: Number(w.quelle_id) || null, gewicht: Number(w.gewicht), begruendung: w.begruendung.trim() });
+  });
+  geaendert({ blatt: true });
+}
+
+/* ---------- Abfragen ---------- */
+
+const gespeicherteAbfragen = () => { try { const l = JSON.parse(z.baum.info("abfragen") || "[]"); return Array.isArray(l) ? l.filter((a) => a?.name && Array.isArray(a.regeln)) : []; } catch { return []; } };
+
+function zeigeAbfragen() {
+  const flaeche = $("#ansicht");
+  if (z.sql !== null) { zeigeSql(flaeche); return; }
+  const oben = $(".sb-liste", flaeche)?.scrollTop || 0;
+  const { regeln, alle } = z.abfrage;
+  const treffer = abfragen(z.baum, z.mitte, z.abfrage);
+  z.ergebnis = treffer;
+  const unfertig = regeln.some((r) => ABFRAGEFELDER[r.feld][1] !== "janein" && !["leer", "gefuellt"].includes(r.vergleich) && !String(r.wert).trim());
+  const vergleich = new Intl.Collator("de").compare;
+  const liste = treffer.map(person).sort((a, b) => vergleich(`${a.nachname} ${a.vorname}`, `${b.nachname} ${b.vorname}`));
+  const gemerkt = gespeicherteAbfragen();
+  const auswahlliste = (name, werte, wert) => `<select ${name}>${Object.entries(werte).map(([k, t]) => `<option value="${k}"${k === wert ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  flaeche.innerHTML = `<div class="sb-liste"><h2>Abfragen</h2>
+    <p>Finde Personen über beliebig viele Bedingungen, speichere die Abfrage oder hebe die Treffer im Stammbaum hervor.</p>
+    ${gemerkt.length ? `<div class="sb-knoepfe" role="group" aria-label="Gespeicherte Abfragen">${gemerkt.map((a, i) => `<span class="sb-gemerkt"><button class="sb-wort" data-abfrage-laden="${i}">${esc(a.name)}</button><button class="sb-loesen" data-abfrage-weg="${i}" aria-label="${esc(a.name)} löschen">✕</button></span>`).join("")}</div>` : ""}
+    <div class="sb-regeln"><label class="sb-inline">Es ${auswahlliste('id="abfrageAlle"', { ja: "müssen alle Bedingungen", nein: "reicht eine Bedingung" }, alle ? "ja" : "nein")} zutreffen</label>
+      ${regeln.map((r, i) => { const sorte = ABFRAGEFELDER[r.feld][1]; return `<div class="sb-regel" data-regel="${i}">${auswahlliste('data-r="feld" aria-label="Feld"', Object.fromEntries(Object.entries(ABFRAGEFELDER).map(([k, [t]]) => [k, t])), r.feld)}${auswahlliste('data-r="vergleich" aria-label="Vergleich"', VERGLEICHE[sorte], r.vergleich)}${sorte === "janein" || ["leer", "gefuellt"].includes(r.vergleich) ? "<span></span>" : `<input data-r="wert" value="${esc(r.wert)}" aria-label="Wert" ${sorte === "zahl" ? 'inputmode="numeric"' : ""}>`}<button class="sb-loesen" data-regel-weg="${i}" aria-label="Bedingung entfernen">✕</button></div>`; }).join("")}
+      <button class="sb-link" data-tun="regel-neu">Bedingung hinzufügen</button></div>
+    <div class="sb-knoepfe"><button class="sb-knopf" data-tun="abfrage-zeigen"${treffer.length ? "" : " disabled"}>Im Stammbaum hervorheben</button><button class="sb-knopf" data-tun="abfrage-merken">Abfrage speichern</button><button class="sb-knopf" data-tun="abfrage-csv"${treffer.length ? "" : " disabled"}>Als CSV</button><button class="sb-knopf" data-tun="sql">SQL verwenden</button></div>
+    <h2>${unfertig && !treffer.length ? "Trage oben einen Wert ein" : `${mehrzahl(treffer.length, "Person", "Personen")} gefunden`}</h2>
+    ${liste.length ? `<div class="sb-tafel"><table><thead><tr><th>Name</th><th>Geburt</th><th>Tod</th><th>Beruf</th></tr></thead><tbody>${liste.slice(0, 500).map((p) => `<tr><td><button class="sb-link" data-person="${p.id}">${esc(langname(p))}</button></td><td>${esc([p.geburt_datum, p.geburt_ort].filter(Boolean).join(", "))}</td><td>${esc([p.tod_datum, p.tod_ort].filter(Boolean).join(", "))}</td><td>${esc(p.beruf)}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`;
+  $(".sb-liste", flaeche).scrollTop = oben;
+}
+
+function zeigeSql(flaeche) {
+  if ($("#sqltext", flaeche)) return; // Eingabe nicht überschreiben
+  flaeche.innerHTML = `<div class="sb-liste"><h2>SQL-Abfrage</h2><p>Dein Stammbaum ist eine SQLite-Datenbank, hier kannst du sie direkt befragen. Lesen ist erlaubt, Ändern nicht.</p>
+    <div class="sb-knoepfe">${Object.keys(SQL_BEISPIELE).map((n) => `<button class="sb-wort" data-sqlbeispiel="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+    <textarea id="sqltext" class="sb-code" spellcheck="false" aria-label="SQL">${esc(z.sql)}</textarea>
+    <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--haupt" data-tun="sql-los">Ausführen</button><button class="sb-knopf" data-tun="sql-csv">Als CSV</button><button class="sb-knopf" data-tun="sql-ende">Zurück zu den Bedingungen</button></div>
+    <details class="sb-weitere"><summary>Tabellen und Spalten</summary><dl class="sb-schema">${z.baum.q("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map((t) => `<div><dt>${esc(t.name)}</dt><dd>${z.baum.q(`PRAGMA table_info("${t.name}")`).map((c) => esc(c.name)).join(", ")}</dd></div>`).join("")}</dl></details>
+    <div id="sqlergebnis" aria-live="polite"></div></div>`;
+}
+
+function sqlAusfuehren() {
+  z.sql = $("#sqltext").value;
+  const ziel = $("#sqlergebnis");
+  try {
+    const beginn = performance.now();
+    const e = z.sqlErgebnis = sqlLesen(z.baum, z.sql);
+    const idSpalte = e.spalten.indexOf("id");
+    ziel.innerHTML = `<h2>${mehrzahl(e.zeilen.length, "Zeile", "Zeilen")}${e.mehr ? ", gekürzt" : ""}</h2><p>${zahl(performance.now() - beginn, 1)} ms</p>${e.spalten.length ? `<div class="sb-tafel"><table><thead><tr>${e.spalten.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${e.zeilen.map((r) => `<tr>${r.map((w, i) => `<td>${i === idSpalte && e.spalten.includes("vorname") && z.baum.personen.has(w) ? `<button class="sb-link" data-person="${w}">${w}</button>` : w === null ? '<span class="sb-leise">NULL</span>' : esc(w)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}`;
+  } catch (fehler) {
+    z.sqlErgebnis = null;
+    ziel.innerHTML = `<p class="sb-fehler" role="alert">${/readonly/.test(fehler.message) ? "Diese Anweisung würde Daten ändern. Hier ist nur Lesen möglich." : esc(fehler.message)}</p>`;
+  }
+}
+
+/* ---------- Befehle in der Suche ---------- */
+
+const BEFEHLE = [
+  ...Object.entries(REITER).map(([k, [t]]) => [t, () => reiterWaehlen(k), "Bereich"]),
+  ...Object.entries(DARSTELLUNGEN).map(([k, t]) => [`Darstellung ${t}`, () => { z.ansicht = "baum"; if (k === "verbindung" && !z.ziel) z.ziel = z.gewaehlt; z.form = k; z.baum.setInfo("darstellung", k); z.zoom = 1; zeigeAnsicht({ zentrieren: true }); zoomen(0); }, "Stammbaum"]),
+  ["Speichern", () => speichern(), "Datei"], ["Rückgängig", () => zurueckOderVor("rueckgaengig"), "Bearbeiten"], ["Wiederholen", () => zurueckOderVor("wiederholen"), "Bearbeiten"],
+  ["Neue Person anlegen", () => ersteAnlegen(), "Bearbeiten"], ["Neues Ereignis anlegen", () => ereignisNeu(), "Bearbeiten"], ["Neuer Artikel", () => artikelNeu(), "Bearbeiten"],
+  ["Exportieren als PDF oder HTML", () => exportieren(), "Datei"], ["Familienbuch erstellen", () => textExport("buch"), "Datei"], ["SQL-Abfrage", () => { z.sql ??= Object.values(SQL_BEISPIELE)[0]; reiterWaehlen("abfragen"); }, "Abfragen"],
+  ["Hell oder dunkel umschalten", () => themaWechseln(), "Aussehen"], ["Angaben zum Stammbaum", () => stammdatenBearbeiten(), "Datei"]
+];
+
+function reiterWaehlen(k) {
+  textMerken();
+  if (k === "artikel") Object.assign(z, { artikel: null, schreibt: false });
+  z.ansicht = k;
+  document.body.classList.remove("blatt-offen");
+  $("#ansicht").replaceChildren();
+  zeigeAnsicht({ zentrieren: true });
+}
+
+/* ---------- Hell und dunkel ---------- */
+
+function themaSetzen(t) {
+  if (t) document.documentElement.dataset.thema = t; else delete document.documentElement.dataset.thema;
+}
+function themaWechseln() {
+  const dunkel = (document.documentElement.dataset.thema || (matchMedia("(prefers-color-scheme: dark)").matches ? "dunkel" : "hell")) === "dunkel";
+  themaSetzen(dunkel ? "hell" : "dunkel");
+  try { localStorage.setItem("stammbaum-thema", dunkel ? "hell" : "dunkel"); } catch { /* privates Fenster */ }
+}
+try { themaSetzen(localStorage.getItem("stammbaum-thema")); } catch { /* privates Fenster */ }
 
 /* ---------- Artikel und Biographien ---------- */
 
@@ -733,7 +999,7 @@ async function textExport(art) {
     titel: a ? "Artikel exportieren" : "Familienbuch erstellen", knopf: "Exportieren",
     inhalt: `${a ? "" : `<p>Alle ${mehrzahl(z.baum.artikel.size, "Biographie oder Artikel", "Biographien und Artikel")} in der Reihenfolge der Ahnen, danach die Ahnenliste.</p><label class="sb-feld">Titel<input name="titel" value="${esc(stammdaten.titel || `Familienbuch ${z.mitte ? vollname(person(z.mitte)) : ""}`)}"></label>`}
       <label class="sb-feld">Format<select name="format"><option value="pdf">PDF</option><option value="html">HTML-Seite</option>${a ? '<option value="md">Markdown-Text</option>' : ""}</select></label>
-      <label class="sb-feld">Stil<select name="stil">${Object.entries(STILE).map(([k, t]) => `<option value="${k}"${k === (z.stil === "nacht" ? "papier" : z.stil) ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="sb-feld">Stil<select name="stil">${Object.entries(STILE).filter(([w]) => w !== "haus").map(([k, t]) => `<option value="${k}"${k === (["nacht", "haus"].includes(z.stil) ? "papier" : z.stil) ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       ${nennt.length ? (a ? `<p class="sb-warnung">Der Artikel nennt ${mehrzahl(nennt.length, "möglicherweise lebende Person", "möglicherweise lebende Personen")}. Frage vor einer Veröffentlichung nach.</p>` : `<label class="sb-haken"><input type="checkbox" name="schutz">${mehrzahl(nennt.length, "möglicherweise lebende Person", "möglicherweise lebende Personen")} schützen</label><p class="sb-leise" style="font-size:.86rem">Ihre Daten und alle Texte, die sie nennen, bleiben dann draußen.</p>`) : ""}`,
     senden: (x) => x
   });
@@ -1199,6 +1465,7 @@ function zeigeBlatt() {
   const erwaehnt = [...z.baum.artikel.values()].filter((a) => a.person_id !== p.id && verweise(a.text, "Person").includes(p.id));
   const bezug = z.mitte && z.mitte !== p.id ? verwandtschaft(z.baum, z.mitte, p.id) : null;
   const schaetzung = geburtSchaetzen(z.baum, p.id);
+  const lauf = lebenslauf(z.baum, p.id, (id) => vollname(person(id)));
 
   blatt.innerHTML = `
     <div class="sb-blatt__kopf">${bild ? `<button class="sb-portraet" data-medium="${z.baum.portraetVon.get(p.id)}" aria-label="Porträt ansehen"><img src="${bild}" alt="Porträt von ${esc(vollname(p))}"></button>` : ""}<h2 id="blattname">${esc(langname(p))}</h2><button class="sb-knopf sb-zu" data-tun="blatt-zu">Schließen</button></div>
@@ -1213,6 +1480,10 @@ function zeigeBlatt() {
     <label class="sb-haken"><input type="checkbox" data-tabelle="person" data-id="${p.id}" data-feld="verstorben"${p.verstorben ? " checked" : ""}>Verstorben, auch wenn das Datum fehlt</label>
     <p class="sb-leise" style="margin-top:8px;font-size:.86rem">Ungenaue Angaben sind erlaubt: „um 1780“, „vor 1802“, „zwischen 1810 und 1815“.</p>
     <div style="margin-top:10px">${eingabe("person", p.id, "beruf", "Beruf, Stand", p.beruf)}</div>
+    <h3>Widersprüchliche Angaben</h3>${aussagenblock(p)}
+    <h3>Lebenslauf</h3>
+    ${lauf.length ? `<ol class="sb-lauf">${lauf.map((l) => `<li><span>${esc(l.datum || "?")}${l.alter ? `<small>${l.alter} J.</small>` : ""}</span><div>${l.ereignis ? `<button class="sb-link" data-zum-ereignis="${l.ereignis}">${esc(l.text)}</button>` : l.person ? `<button class="sb-link" data-person="${l.person}">${esc(l.text)}</button>` : esc(l.text)}${l.ort ? `<small>${esc(l.ort)}</small>` : ""}</div></li>`).join("")}</ol>` : '<p class="sb-leise">Noch keine Stationen bekannt.</p>'}
+    <div class="sb-knoepfe"><button class="sb-knopf" data-tun="ereignis-neu">Ereignis ergänzen</button></div>
     <h3>Biographie</h3>
     ${bio ? `<p>${esc(kurzfassung(z.baum, bio, 220)) || '<span class="sb-leise">Noch kein Text.</span>'}</p><div class="sb-knoepfe"><button class="sb-knopf" data-artikel="${bio.id}">Lesen</button><button class="sb-knopf" data-biographie="${p.id}">Bearbeiten</button></div>` : `<div class="sb-knoepfe"><button class="sb-knopf" data-biographie="${p.id}">Biographie schreiben</button></div>`}
     ${erwaehnt.length ? `<p class="sb-leise" style="margin-top:10px">Kommt vor in</p>${erwaehnt.map((a) => `<div><button class="sb-link" data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}</button></div>`).join("")}` : ""}
@@ -1262,7 +1533,7 @@ function waehlen(id, { zeigen = false } = {}) {
   z.gewaehlt = id;
   zeigeBlatt();
   document.body.classList.add("blatt-offen");
-  if (z.ansicht === "medien" || (z.ansicht === "artikel" && !z.artikel) || (z.ansicht === "weiter" && z.vorschlagFuer === "person")) zeigeAnsicht();
+  if (z.ansicht === "medien" || z.ansicht === "ereignisse" || (z.ansicht === "artikel" && !z.artikel) || (z.ansicht === "weiter" && z.vorschlagFuer === "person")) zeigeAnsicht();
   if (z.ansicht !== "baum") return;
   document.querySelectorAll(".sb-baum [data-person]").forEach((k) => k.classList.toggle("ist-gewaehlt", Number(k.dataset.person) === id));
   if (zeigen) $(`.sb-baum [data-person="${id}"]`)?.scrollIntoView({ block: "center", inline: "center" });
@@ -1351,23 +1622,36 @@ async function ersteAnlegen() {
 
 /** Führt eine Löschung aus und bietet an, den Zustand davor zurückzuholen. */
 function mitRueckweg(text, aufgabe) {
-  const davor = z.baum.bytes();
-  const baum = z.baum;
-  const { mitte, gewaehlt } = z;
   aufgabe();
   bilderLeeren();
   geaendert({ blatt: true });
+  const { baum } = z;
+  const schritt = baum.schritte[baum.schritte.length - 1];
   melden(text, {
     text: "Rückgängig",
     tun: () => {
-      if (z.baum !== baum) return;
-      z.baum = new Stammbaum(SQL, davor);
-      baum.schliessen();
-      bilderLeeren();
-      Object.assign(z, { mitte, gewaehlt });
-      geaendert({ blatt: true });
+      if (z.baum === baum && baum.schritte[baum.schritte.length - 1] === schritt) zurueckOderVor("rueckgaengig");
+      else melden("Seitdem hat sich etwas geändert. Mit Strg+Z gehst du Schritt für Schritt zurück.");
     }
   });
+}
+
+/** Geht im Verlauf einen Schritt zurück oder wieder vor. */
+function zurueckOderVor(richtung) {
+  textMerken();
+  let schritt;
+  try { schritt = z.baum[richtung](); } catch (fehler) { melden(`Das hat nicht geklappt: ${fehler.message}`); return; }
+  if (!schritt) { melden(richtung === "rueckgaengig" ? "Es gibt nichts rückgängig zu machen." : "Es gibt nichts zu wiederholen."); return; }
+  bilderLeeren();
+  const gemerkt = Number(z.baum.info("mittelpunkt"));
+  z.mitte = z.baum.personen.has(gemerkt) ? gemerkt : [...z.baum.personen.keys()][0] ?? null;
+  if (!z.baum.personen.has(z.gewaehlt)) z.gewaehlt = z.mitte;
+  Object.assign(z, aussehenLesen(z.baum));
+  const feld = $("#artikeltext");
+  const a = feld && z.baum.artikel.get(Number(feld.dataset.id));
+  if (feld && a) feld.value = a.text;
+  geaendert({ blatt: true });
+  melden(`${richtung === "rueckgaengig" ? "Rückgängig gemacht" : "Wiederholt"}: ${schritt.text}`);
 }
 
 function vereinen(a, b) {
@@ -1404,6 +1688,19 @@ function teilZeigen() {
 }
 
 const AKTIONEN = {
+  rueckgaengig: () => zurueckOderVor("rueckgaengig"), wiederholen: () => zurueckOderVor("wiederholen"), thema: themaWechseln,
+  "ereignis-neu": ereignisNeu, "aussage-neu": aussageNeu,
+  "treffer-weg": () => { z.treffer = null; zeigeBaum(); },
+  "regel-neu": () => { z.abfrage.regeln.push({ feld: "geburtsjahr", vergleich: "min", wert: "" }); zeigeAbfragen(); },
+  "abfrage-zeigen": () => { z.treffer = new Set(z.ergebnis); z.form = VERSCHIEBBAR.has(z.form) ? z.form : "familie"; reiterWaehlen("baum"); },
+  "abfrage-merken": async () => {
+    const w = await fragen({ titel: "Abfrage speichern", knopf: "Speichern", inhalt: '<label class="sb-feld">Name<input name="name" autocomplete="off" autofocus></label>', senden: (x) => { if (!x.name.trim()) throw new Error("Gib der Abfrage einen Namen."); return x; } });
+    if (w) { z.baum.setInfo("abfragen", JSON.stringify([...gespeicherteAbfragen().filter((a) => a.name !== w.name.trim()), { name: w.name.trim(), ...z.abfrage }])); geaendert(); }
+  },
+  "abfrage-csv": () => herunterladen(alsCsv(["Nr.", "Vorname", "Geburtsname", "Ehename", "Geburt", "Geburtsort", "Tod", "Todesort", "Beruf"], z.ergebnis.map(person).map((p) => [p.id, p.vorname, p.nachname, p.ehename, p.geburt_datum, p.geburt_ort, p.tod_datum, p.tod_ort, p.beruf])), "abfrage.csv", "text/csv;charset=utf-8"),
+  sql: () => { z.sql = Object.values(SQL_BEISPIELE)[0]; zeigeAbfragen(); }, "sql-los": sqlAusfuehren,
+  "sql-ende": () => { z.sql = null; zeigeAbfragen(); },
+  "sql-csv": () => { sqlAusfuehren(); if (z.sqlErgebnis) herunterladen(alsCsv(z.sqlErgebnis.spalten, z.sqlErgebnis.zeilen), "abfrage.csv", "text/csv;charset=utf-8"); },
   oeffnen, neu: neuerBaum, beispiel, schliessen, erste: ersteAnlegen,
   letzte: letzteOeffnen, "letzte-weg": async () => { await merker.weg("letzte"); zeigeStart(); },
   entwurf: entwurfOeffnen, "entwurf-weg": async () => { await merker.weg("entwurf"); zeigeStart(); },
@@ -1463,8 +1760,18 @@ app.addEventListener("click", (ereignis) => {
   else if (d.biographie) biographieSchreiben(Number(d.biographie));
   else if (d.artikel) { if (ziel.closest("#treffer")) { $("#treffer").hidden = true; $("#suche").value = ""; } artikelOeffnen(Number(d.artikel)); }
   else if (d.schlagwort) { z.schlagwort = z.schlagwort === d.schlagwort ? "" : d.schlagwort; zeigeArtikel(); }
-  else if (d.reiter) { textMerken(); if (d.reiter === "artikel") Object.assign(z, { artikel: null, schreibt: false }); z.ansicht = d.reiter; zeigeAnsicht({ zentrieren: true }); }
-  else if (d.formWahl) { z.form = d.formWahl; z.zoom = 1; z.baum.setInfo("darstellung", z.form); geaendert(); zeigeBaum(true); if (["faecher", "kreis", "sanduhr", "klassisch", "familie", "orte"].includes(z.form)) zoomen(0); }
+  else if (d.reiter) reiterWaehlen(d.reiter);
+  else if (d.befehl) { sucheSchliessen(); BEFEHLE[d.befehl][1](); }
+  else if (d.schnellabfrage) { z.abfrage = { alle: true, regeln: [{ feld: d.schnellabfrage, vergleich: "ist", wert: d.wert }] }; if (d.schnellabfrage === "ort") z.abfrage.regeln[0].vergleich = "enthaelt"; z.sql = null; reiterWaehlen("abfragen"); }
+  else if (d.ereignisart) { z.ereignisArt = z.ereignisArt === d.ereignisart ? "" : d.ereignisart; zeigeEreignisse(); }
+  else if (d.beteiligtWeg) { const [e, p] = d.beteiligtWeg.split("-").map(Number); mitRueckweg("Beteiligung entfernt.", () => { z.baum.db.run("DELETE FROM ereignis_person WHERE ereignis_id = ? AND person_id = ? AND rolle = ?", [e, p, d.rolle]); z.baum.ereignisseAufraeumen(); }); }
+  else if (d.zumEreignis) { z.offenesEreignis = Number(d.zumEreignis); z.ereignisArt = ""; reiterWaehlen("ereignisse"); $(`[data-ereignis="${d.zumEreignis}"]`)?.scrollIntoView({ block: "center" }); }
+  else if (d.uebernimm) { z.baum.setzen("person", z.gewaehlt, d.uebernimm, d.wert); geaendert({ blatt: true }); }
+  else if (d.regelWeg) { z.abfrage.regeln.splice(Number(d.regelWeg), 1); if (!z.abfrage.regeln.length) z.abfrage.regeln.push({ feld: "nachname", vergleich: "enthaelt", wert: "" }); zeigeAbfragen(); }
+  else if (d.abfrageLaden) { const a = gespeicherteAbfragen()[d.abfrageLaden]; z.abfrage = { alle: a.alle !== false, regeln: a.regeln.filter((x) => ABFRAGEFELDER[x.feld]).map((x) => ({ ...x })) }; zeigeAbfragen(); }
+  else if (d.abfrageWeg) { z.baum.setInfo("abfragen", JSON.stringify(gespeicherteAbfragen().filter((_, i) => i !== Number(d.abfrageWeg)))); geaendert(); }
+  else if (d.sqlbeispiel) { $("#sqltext").value = SQL_BEISPIELE[d.sqlbeispiel]; sqlAusfuehren(); }
+  else if (d.formWahl) { if (d.formWahl === "verbindung" && !z.ziel) z.ziel = z.gewaehlt; z.form = d.formWahl; z.zoom = 1; z.baum.setInfo("darstellung", z.form); geaendert(); zeigeBaum(true); if (["faecher", "kreis", "sanduhr", "klassisch", "familie", "orte", "netz", "verbindung"].includes(z.form)) zoomen(0); }
   else if (d.falt) { z.zu.has(d.falt) ? z.zu.delete(d.falt) : z.zu.add(d.falt); zeigeBaum(); }
   else if (d.vereine) vereinen(...d.vereine.split("-").map(Number));
   else if (d.verschieden) { z.baum.setInfo("abgelehnt", JSON.stringify([...ablehnungen(), d.verschieden])); geaendert(); }
@@ -1493,7 +1800,7 @@ app.addEventListener("click", (ereignis) => {
     const [kind, elternteil] = d.loese.split("-").map(Number);
     mitRueckweg("Verbindung gelöst. Beide Personen bleiben erhalten.", () => z.baum.elternteilLoesen(kind, elternteil));
   }
-  else if (d.weg) mitRueckweg({ quelle: "Quelle gelöscht.", frage: "Frage gelöscht.", partnerschaft: "Beziehung gelöscht. Beide Personen bleiben erhalten." }[d.weg], () => z.baum.loeschen(d.weg, Number(d.id)));
+  else if (d.weg) mitRueckweg({ quelle: "Quelle gelöscht.", frage: "Frage gelöscht.", ereignis: "Ereignis gelöscht.", aussage: "Angabe gelöscht.", partnerschaft: "Beziehung gelöscht. Beide Personen bleiben erhalten." }[d.weg], () => z.baum.loeschen(d.weg, Number(d.id)));
 });
 
 app.addEventListener("change", (ereignis) => {
@@ -1511,15 +1818,26 @@ app.addEventListener("change", (ereignis) => {
     $("#verwandtAntwort").textContent = !feld.value ? "" : !nr ? "Wähle eine Person aus der Vorschlagsliste." : v ? `${vollname(person(nr))} ist: ${v.wort}.${v.gemeinsam.length && !v.gemeinsam.includes(nr) && !v.gemeinsam.includes(z.gewaehlt) ? ` Gemeinsame Vorfahren: ${v.gemeinsam.map((g) => vollname(person(g))).join(" und ")}.` : ""}` : "Keine Verbindung bekannt.";
     return;
   }
+  if (feld.id === "ziel") { const nr = nummerAusListe(feld.value); if (nr) { z.ziel = nr; zeigeBaum(true); zoomen(0); } else if (feld.value) melden("Wähle eine Person aus der Vorschlagsliste."); return; }
+  if (feld.id === "abfrageAlle") { z.abfrage.alle = feld.value === "ja"; zeigeAbfragen(); return; }
+  if (feld.id === "sqltext") { z.sql = feld.value; return; }
+  if (d.r) {
+    const r = z.abfrage.regeln[feld.closest("[data-regel]").dataset.regel];
+    r[d.r] = feld.value;
+    const moeglich = VERGLEICHE[ABFRAGEFELDER[r.feld][1]];
+    if (!moeglich[r.vergleich]) Object.assign(r, { vergleich: Object.keys(moeglich)[0], wert: "" });
+    setTimeout(() => { if (z.ansicht === "abfragen") zeigeAbfragen(); }, 0);
+    return;
+  }
   if (feld.id === "tiefe") { z.tiefe = Number(feld.value); zeigeAnsicht({ zentrieren: true }); return; }
   if (feld.id === "vorschlagFuer") { z.vorschlagFuer = feld.value; z.vorschlaege = 8; zeigeWeiter(); return; }
   if (d.frage) { z.baum.setzen("frage", Number(d.frage), "erledigt", feld.checked ? 1 : 0); geaendert({ blatt: true }); return; }
   if (!d.feld) return;
   if (feld.id === "artikeltext") { textMerken(); return; }
-  const wert = feld.type === "checkbox" ? (feld.checked ? 1 : 0) : feld.value.trim();
+  const wert = feld.type === "checkbox" ? (feld.checked ? 1 : 0) : d.feld === "quelle_id" ? Number(feld.value) || null : d.feld === "gewicht" ? Number(feld.value) : feld.value.trim();
   z.baum.setzen(d.tabelle, Number(d.id), d.feld, wert);
   // Art und Ende einer Beziehung ändern, welche Felder das Blatt zeigt.
-  geaendert({ blatt: d.tabelle === "partnerschaft" && feld.tagName === "SELECT" });
+  geaendert({ blatt: ["ereignis", "aussage"].includes(d.tabelle) || (d.tabelle === "partnerschaft" && feld.tagName === "SELECT") });
   const p = z.gewaehlt && person(z.gewaehlt);
   if (!p) return;
   $("#blattname").textContent = langname(p);
@@ -1529,6 +1847,17 @@ app.addEventListener("change", (ereignis) => {
 });
 
 app.addEventListener("submit", (ereignis) => {
+  if (ereignis.target.dataset.form === "beteiligen") {
+    ereignis.preventDefault();
+    const w = Object.fromEntries(new FormData(ereignis.target));
+    const nr = nummerAusListe(w.wer);
+    if (!nr) { melden("Wähle eine Person aus der Vorschlagsliste."); return; }
+    const id = Number(ereignis.target.dataset.id);
+    z.offenesEreignis = id;
+    z.baum.beteiligen(id, nr, w.rolle.trim() || "Beteiligt");
+    geaendert({ blatt: true });
+    return;
+  }
   if (ereignis.target.dataset.form !== "frage") return;
   ereignis.preventDefault();
   const text = new FormData(ereignis.target).get("text").trim();
@@ -1544,16 +1873,40 @@ app.addEventListener("input", (ereignis) => {
   const worte = ereignis.target.value.toLowerCase().split(/\s+/).filter(Boolean);
   const liste = $("#treffer");
   liste.hidden = !worte.length;
+  ereignis.target.setAttribute("aria-expanded", String(Boolean(worte.length)));
   if (!worte.length) return;
+  const befehle = BEFEHLE.map(([t, , g], i) => [t, g, i]).filter(([t]) => worte.every((w) => t.toLowerCase().includes(w)));
   const treffer = [...z.baum.personen.values()].filter((p) => {
     const text = `${p.vorname} ${p.nachname} ${p.ehename} ${p.geburt_datum} ${p.geburt_ort} ${p.tod_datum} ${p.tod_ort} ${p.beruf} ${z.baum.metadaten("person", p.id).map((m) => m.wert).join(" ")}`.toLowerCase();
     return worte.every((w) => text.includes(w));
   });
   const artikel = [...z.baum.artikel.values()].filter((a) => { const text = `${a.titel} ${a.schlagworte} ${a.text}`.toLowerCase(); return worte.every((w) => text.includes(w)); });
-  liste.innerHTML = [...treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`), ...artikel.slice(0, 12).map((a) => `<button data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}<small>${esc(a.art)}</small></button>`)].join("") || "<p>Nichts gefunden. Gesucht wird in Namen, Orten, Daten, Berufen, Metadaten und Artikeln.</p>";
+  liste.innerHTML = [...treffer.slice(0, 30).map((p) => `<button data-person="${p.id}">${esc(langname(p))}<small>${esc([lebenszeit(p), p.geburt_ort].filter(Boolean).join(", "))}</small></button>`), ...artikel.slice(0, 12).map((a) => `<button data-artikel="${a.id}">${esc(a.titel || "Ohne Titel")}<small>${esc(a.art)}</small></button>`), ...befehle.slice(0, 8).map(([t, g, i]) => `<button data-befehl="${i}">${esc(t)}<small>${esc(g)}</small></button>`)].join("") || "<p>Nichts gefunden. Gesucht wird in Namen, Orten, Daten, Berufen, Metadaten und Artikeln.</p>";
 });
 
+function sucheSchliessen() {
+  $("#treffer").hidden = true;
+  $("#suche").value = "";
+  $("#suche").setAttribute("aria-expanded", "false");
+}
+
 document.addEventListener("keydown", (ereignis) => {
+  const taste = ereignis.key.toLowerCase();
+  const strg = ereignis.ctrlKey || ereignis.metaKey;
+  if (strg && taste === "k" && z.baum && !dialog.open) { ereignis.preventDefault(); $("#suche").focus(); $("#suche").select(); return; }
+  const inSuche = ereignis.target.closest?.(".sb-suche");
+  if (inSuche && ["ArrowDown", "ArrowUp"].includes(ereignis.key)) {
+    const knoepfe = [...$("#treffer").querySelectorAll("button")];
+    const i = knoepfe.indexOf(document.activeElement) + (ereignis.key === "ArrowDown" ? 1 : -1);
+    ereignis.preventDefault();
+    (knoepfe[i] || (i < 0 ? $("#suche") : knoepfe[knoepfe.length - 1]))?.focus();
+    return;
+  }
+  if (inSuche && ereignis.key === "Enter" && ereignis.target.id === "suche") { ereignis.preventDefault(); $("#treffer button")?.click(); return; }
+  if (ereignis.target.id === "sqltext" && strg && ereignis.key === "Enter") { ereignis.preventDefault(); sqlAusfuehren(); return; }
+  // In Textfeldern gehört Strg+Z dem Browser.
+  const tippt = ereignis.target.matches?.("input:not([type=checkbox]):not([type=radio]), textarea");
+  if (strg && z.baum && !dialog.open && !tippt && (taste === "z" || taste === "y")) { ereignis.preventDefault(); zurueckOderVor(taste === "y" || ereignis.shiftKey ? "wiederholen" : "rueckgaengig"); return; }
   if ((ereignis.ctrlKey || ereignis.metaKey) && ereignis.key.toLowerCase() === "s" && z.baum) { ereignis.preventDefault(); if (!dialog.open) speichern(); }
   if (ereignis.key === "Escape" && !dialog.open) {
     if ($("#treffer")) $("#treffer").hidden = true;
@@ -1640,7 +1993,7 @@ function knotenZiehen(e) {
     t.k.y = t.y + dy;
     for (const el of t.els) { el.n.style.left = `${el.x + dx}px`; el.n.style.top = `${el.y + dy}px`; }
   }
-  for (const [l, pfad] of zug.linien) pfad?.setAttribute("d", linienpfad(l.von, l.nach, z.linien, z.plan.hoch));
+  for (const [l, pfad] of zug.linien) pfad?.setAttribute("d", linienpfad(l.von, l.nach, z.plan.linienart || z.linien, z.plan.hoch));
 }
 
 let halteStart = null;
@@ -1714,6 +2067,7 @@ app.addEventListener("keydown", (e) => {
   neuZeichnenUm(k.schluessel)?.focus();
 });
 
+app.addEventListener("toggle", (e) => { if (e.target.matches?.("[data-ereignis]")) { const id = Number(e.target.dataset.ereignis); if (e.target.open) z.offenesEreignis = id; else if (z.offenesEreignis === id) z.offenesEreignis = null; } }, true);
 dateiwahl.addEventListener("change", () => {
   const [datei] = dateiwahl.files;
   dateiwahl.value = "";

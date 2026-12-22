@@ -3,17 +3,18 @@
  * Knotenbäume liefern zusätzlich knoten und linien, damit sich Knoten verschieben lassen.
  */
 import { jahr, zeitraum } from "./daten.js";
+import { verbindungsweg } from "./klug.js";
 import { ehelicherName, esc, geborene, hatEhename, kuerzen, langname, lebenszeit, mehrzahl, paarzeichen, vollname } from "./text.js";
 
 export const DARSTELLUNGEN = {
   vorfahren: "Vorfahren", nachfahren: "Nachfahren", sanduhr: "Sanduhr", klassisch: "Klassisch", familie: "Ganze Familie",
-  faecher: "Fächer", kreis: "Kreis", zeitleiste: "Zeitleiste", orte: "Orte", liste: "Ahnenliste"
+  faecher: "Fächer", kreis: "Kreis", zeitleiste: "Zeitleiste", orte: "Orte", liste: "Ahnenliste", netz: "Netzwerk", verbindung: "Verbindung"
 };
-export const STILE = { nacht: "Nacht", papier: "Papier", urkunde: "Urkunde", kontrast: "Schwarz-Weiß" };
+export const STILE = { haus: "Wie die Oberfläche", nacht: "Nacht", papier: "Papier", urkunde: "Urkunde", kontrast: "Schwarz-Weiß" };
 export const LINIENARTEN = { eckig: "Eckig", rund: "Geschwungen", gerade: "Gerade" };
 export const FARBEN = { ohne: "Keine", linien: "Großelternlinien", geschlecht: "Geschlecht", quellen: "Quellenlage" };
 /** Darstellungen aus einzelnen Knoten, die man anordnen kann. */
-export const VERSCHIEBBAR = new Set(["vorfahren", "nachfahren", "sanduhr", "klassisch", "familie"]);
+export const VERSCHIEBBAR = new Set(["vorfahren", "nachfahren", "sanduhr", "klassisch", "familie", "netz", "verbindung"]);
 
 const B = 210, H = 64, H_GEB = 81, PLATZ_H = 34, LUECKE = 56, RAND = 20, KOPF = 60, PUNKT = 26;
 const HOECHSTENS = 600; // Personen in „Ganze Familie“; darüber wird der Browser zäh
@@ -150,7 +151,7 @@ function doppelplan(baum, z, hoch) {
  * Alle Verwandten und Angeheirateten in Generationsreihen. Paare stehen nebeneinander, Reihenfolge und
  * Position werden wiederholt an Eltern und Kindern ausgerichtet, damit sich wenige Linien kreuzen.
  */
-function familienplan(baum, z) {
+function familienplan(baum, z, nur = null) {
   const start = wurzel(z);
   const ebene = new Map([[start, 0]]);
   const schlange = [start];
@@ -164,7 +165,7 @@ function familienplan(baum, z) {
       ...(eingeklappt(z, "n", id) ? [] : (baum.kinderVon.get(id) || []).map((x) => [x.id, e + 1]))
     ];
     for (const [n, stufe] of nachbarn) {
-      if (ebene.has(n) || Math.abs(stufe) >= z.tiefe) continue;
+      if (ebene.has(n) || (nur ? !nur.has(n) : Math.abs(stufe) >= z.tiefe)) continue;
       if (ebene.size >= HOECHSTENS) { mehr = true; continue; }
       ebene.set(n, stufe);
       schlange.push(n);
@@ -265,12 +266,116 @@ function familienplan(baum, z) {
   return { knoten, linien, koepfe: [], hinweis: mehr ? `Gezeigt werden ${HOECHSTENS} Personen rund um die Mitte. Klappe Zweige ein oder zeige einen Teilbaum.` : "" };
 }
 
+/* ---------- Netzwerk ---------- */
+
+const NETZ_HOECHSTENS = 180;
+
+/**
+ * Familie und Bezugspersonen (Paten, Zeugen, Vormünder …) als Netz. Die Lage entsteht durch
+ * ein Kräftemodell: Verbundene ziehen sich an, alle anderen stoßen sich ab.
+ */
+function netzplan(baum, z) {
+  const start = wurzel(z);
+  const kanten = new Map();
+  const kante = (a, b, art, text) => {
+    const k = [a, b].sort((x, y) => x - y).join("-") + art;
+    if (!kanten.has(k)) kanten.set(k, { a, b, art, texte: [] });
+    if (text && !kanten.get(k).texte.includes(text)) kanten.get(k).texte.push(text);
+  };
+  const nachbarn = (id) => {
+    const l = [];
+    for (const e of baum.elternVon.get(id) || []) l.push([e.id, "familie", ""]);
+    for (const k of baum.kinderVon.get(id) || []) l.push([k.id, "familie", ""]);
+    for (const e of baum.partnerVon.get(id) || []) l.push([e.partner, "paar", e.art]);
+    for (const { ereignis: e } of baum.ereignisseVon.get(id) || []) for (const b of e.beteiligte) if (b.id !== id) l.push([b.id, "bezug", `${b.rolle === "Hauptperson" ? "" : `${b.rolle}, `}${e.art}`]);
+    return l;
+  };
+  const stufe = new Map([[start, 0]]);
+  const schlange = [start];
+  let mehr = false;
+  for (let i = 0; i < schlange.length; i++) {
+    const id = schlange[i];
+    if (stufe.get(id) + 1 >= z.tiefe) continue;
+    // Bezugspersonen zuerst, sie sind der Zweck dieser Darstellung.
+    for (const [n] of nachbarn(id).sort((x, y) => (y[1] === "bezug") - (x[1] === "bezug"))) {
+      if (stufe.has(n)) continue;
+      if (stufe.size >= NETZ_HOECHSTENS) { mehr = true; continue; }
+      stufe.set(n, stufe.get(id) + 1);
+      schlange.push(n);
+    }
+  }
+  for (const id of schlange) for (const [n, art, text] of nachbarn(id)) if (stufe.has(n)) kante(id, n, art, text);
+  // Sind zwei Personen ein Paar, genügt die Beziehungslinie.
+  for (const [k, v] of [...kanten]) {
+    const paar = v.art === "bezug" && kanten.get(k.replace(/bezug$/, "paar"));
+    if (paar) { paar.texte.push(...v.texte); kanten.delete(k); }
+  }
+  const index = new Map(schlange.map((id, i) => [id, i]));
+  const n = schlange.length;
+  // Fester Startplatz auf einer Spirale: gleiche Daten ergeben immer dasselbe Bild.
+  const x = new Float64Array(n), y = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const w = i * 2.39996, r = 70 * Math.sqrt(i); x[i] = r * Math.cos(w) * 1.5; y[i] = r * Math.sin(w); }
+  const paare = [...kanten.values()].map((k) => [index.get(k.a), index.get(k.b), k.art === "paar" ? 150 : k.art === "familie" ? 175 : 210]);
+  const runden = n > 120 ? 220 : 400;
+  for (let r = 0; r < runden; r++) {
+    const waerme = 42 * (1 - r / runden) + 0.6;
+    const fx = new Float64Array(n), fy = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      // Knoten sind breit und flach, deshalb zählt der senkrechte Abstand mehr.
+      const dx = (x[i] - x[j]) / 1.9 || 0.01, dy = y[i] - y[j] || 0.01;
+      const d2 = dx * dx + dy * dy;
+      const f = Math.min(60, 15000 / d2);
+      const d = Math.sqrt(d2);
+      fx[i] += (dx / d) * f; fy[i] += (dy / d) * f; fx[j] -= (dx / d) * f; fy[j] -= (dy / d) * f;
+    }
+    for (const [a, b, laenge] of paare) {
+      const dx = x[b] - x[a], dy = (y[b] - y[a]) * 1.5;
+      const d = Math.hypot(dx, dy) || 1;
+      const f = (d - laenge) * 0.09;
+      fx[a] += (dx / d) * f; fy[a] += (dy / d) * f; fx[b] -= (dx / d) * f; fy[b] -= (dy / d) * f;
+    }
+    for (let i = 0; i < n; i++) { const f = Math.hypot(fx[i], fy[i]) || 1, s = Math.min(f, waerme) / f; x[i] += (fx[i] - x[i] * 0.012) * s; y[i] += (fy[i] - y[i] * 0.02) * s; }
+  }
+  // Zum Schluss Überlappungen auflösen: immer in der Richtung, in der weniger zu schieben ist.
+  for (let r = 0, eng = true; eng && r < 300; r++) {
+    eng = false;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = x[j] - x[i], dy = y[j] - y[i];
+      const zx = 194 - Math.abs(dx), zy = 74 - Math.abs(dy);
+      if (zx <= 0.5 || zy <= 0.5) continue;
+      eng = true;
+      if (zx < zy * 1.6) { const s = (zx / 2) * (dx < 0 ? -1 : 1); x[i] -= s; x[j] += s; } else { const s = (zy / 2) * (dy < 0 ? -1 : 1); y[i] -= s; y[j] += s; }
+    }
+  }
+  const grad = new Map();
+  for (const k of kanten.values()) if (k.art === "bezug") for (const id of [k.a, k.b]) grad.set(id, (grad.get(id) || 0) + 1);
+  const knoten = schlange.map((id, i) => ({ id, netz: true, grad: grad.get(id) || 0, ebene: i ? 1 : 0, b: 168, h: 42, x: x[i] - x[0] - 84, y: y[i] - y[0] - 21 }));
+  const jeId = new Map(knoten.map((k) => [k.id, k]));
+  return {
+    knoten, koepfe: [], linienart: "mitte",
+    linien: [...kanten.values()].map((k) => ({ von: jeId.get(k.a), nach: jeId.get(k.b), art: `netz-${k.art}`, titel: `${vollname(baum.personen.get(k.a))} und ${vollname(baum.personen.get(k.b))}: ${k.texte.filter(Boolean).join("; ") || "Eltern und Kind"}` })),
+    hinweis: mehr ? `Gezeigt werden die nächsten ${NETZ_HOECHSTENS} Personen.` : grad.size ? "" : "Noch gibt es hier nur Familie. Trage bei Ereignissen Paten, Zeugen oder Vormünder ein, dann wächst das Netz.",
+    legende: [["netz-familie", "Eltern und Kind"], ["netz-paar", "Beziehung"], ["netz-bezug", "Pate, Zeuge und andere"]]
+  };
+}
+
+/** Nur der Weg zwischen zwei Personen. */
+function verbindungsplan(baum, z) {
+  const start = wurzel(z);
+  const ziel = baum.personen.has(z.ziel) ? z.ziel : start;
+  const weg = verbindungsweg(baum, start, ziel);
+  const plan = familienplan(baum, { ...z, zu: new Set() }, weg ? weg.ids : new Set([start]));
+  for (const k of plan.knoten) { k.falt = k.falt2 = null; k.aufWeg = weg?.weg.includes(k.id); }
+  return plan;
+}
+
 /* ---------- Linien und Knoten zeichnen ---------- */
 
 /** Verbindet zwei Knoten an den passenden Seiten, auch wenn sie von Hand verschoben wurden. */
 export function linienpfad(a, b, art, hoch) {
   const mitte = (k) => [k.x + k.b / 2, k.y + k.h / 2];
   const [[ax, ay], [bx, by]] = [mitte(a), mitte(b)];
+  if (art === "mitte") return `M${Math.round(ax)} ${Math.round(ay)}L${Math.round(bx)} ${Math.round(by)}`; // Netz: Karten liegen über den Linien
   const nebeneinander = b.x >= a.x + a.b || b.x + b.b <= a.x;
   const uebereinander = b.y >= a.y + a.h || b.y + b.h <= a.y;
   const senkrecht = hoch ? uebereinander : !nebeneinander && uebereinander;
@@ -296,12 +401,16 @@ function knotenfarbe(baum, z, k) {
   return "";
 }
 
+/** Bei hervorgehobenen Abfragetreffern treten alle anderen zurück. */
+const matt = (z, id) => (z.treffer ? (z.treffer.has(id) ? " ist-treffer" : " ist-matt") : "");
+
 function karte(baum, z, k, stil, bild) {
   const { id, nr } = k;
   const p = baum.personen.get(id);
   const klassen = ["sb-karte", nr && "hat-nr", bild && "hat-bild", id === z.gewaehlt && "ist-gewaehlt", id === z.mitte && "ist-mitte"].filter(Boolean).join(" ");
   const farbe = knotenfarbe(baum, z, k);
-  return `<button class="${klassen}" style="${stil}${farbe ? `;background:${farbe}` : ""}" data-person="${id}" data-knoten="${k.schluessel}" title="${esc(langname(p))}">${bild ? `<img src="${bild}" alt="" draggable="false">` : ""}<b>${esc(ehelicherName(p))}</b>${geborene(p) ? `<span>${esc(geborene(p))}</span>` : ""}<span>${esc(bild ? lebensjahre(baum, id) : lebenszeit(p)) || "Keine Lebensdaten"}</span><span>${esc(p.geburt_ort || p.taufe_ort || p.beruf)}</span>${nr ? `<i title="Kekulé-Nummer ${nr}">${nr}</i>` : ""}</button>`;
+  if (k.netz) return `<button class="sb-netzknoten${id === z.gewaehlt ? " ist-gewaehlt" : ""}${id === z.mitte ? " ist-mitte" : ""}${k.grad > 2 ? " ist-wichtig" : ""}${matt(z, id)}" style="${stil}${farbe ? `;background:${farbe}` : ""}" data-person="${id}" data-knoten="${k.schluessel}" title="${esc([langname(p), k.grad && mehrzahl(k.grad, "Bezug", "Bezüge")].filter(Boolean).join(", "))}"><b>${esc(ehelicherName(p))}</b><span>${esc(lebensjahre(baum, id)) || "ohne Jahr"}</span></button>`;
+  return `<button class="${klassen}${matt(z, id)}" style="${stil}${farbe ? `;background:${farbe}` : ""}" data-person="${id}" data-knoten="${k.schluessel}" title="${esc(langname(p))}">${bild ? `<img src="${bild}" alt="" draggable="false">` : ""}<b>${esc(ehelicherName(p))}</b>${geborene(p) ? `<span>${esc(geborene(p))}</span>` : ""}<span>${esc(bild ? lebensjahre(baum, id) : lebenszeit(p)) || "Keine Lebensdaten"}</span><span>${esc(p.geburt_ort || p.taufe_ort || p.beruf)}</span>${nr ? `<i title="Kekulé-Nummer ${nr}">${nr}</i>` : ""}</button>`;
 }
 
 function beziehungstext(baum, ehe, partner) {
@@ -312,7 +421,7 @@ function beziehungstext(baum, ehe, partner) {
 }
 
 function knotenHtml(baum, z, k, hilfen) {
-  const stil = `left:${k.x}px;top:${k.y}px${k.id && k.h !== H ? `;height:${k.h}px` : ""}`;
+  const stil = `left:${k.x}px;top:${k.y}px${k.id && !k.netz && k.h !== H ? `;height:${k.h}px` : ""}`;
   if (k.punkt) {
     const { titel } = beziehungstext(baum, k.ehe);
     return `<span class="sb-punkt" style="${stil}" data-knoten="${k.schluessel}" title="${esc(titel || "Gemeinsame Kinder")}">${k.ehe ? paarzeichen(k.ehe) : "•"}</span>`;
@@ -339,7 +448,8 @@ function faltknopf(z, k, seite, verdeckt, form) {
 
 function knotenbaum(baum, z, plan, hilfen) {
   const { knoten, linien, koepfe } = plan;
-  const hoch = z.form === "klassisch" || z.form === "familie";
+  const hoch = ["klassisch", "familie", "verbindung"].includes(z.form);
+  const linienart = plan.linienart || z.linien;
   // Eindeutige, dauerhafte Schlüssel: Beim Ahnenschwund kommt eine Person mehrfach vor.
   const zaehler = new Map();
   for (const k of knoten) {
@@ -357,13 +467,13 @@ function knotenbaum(baum, z, plan, hilfen) {
   const breite = Math.max(...knoten.map((k) => k.x + k.b), ...koepfe.map((k) => k.x + dx + B)) + RAND;
   const hoehe = Math.max(...knoten.map((k) => k.y + k.h)) + (z.export ? RAND : 90);
   const leer = (n) => !n.id && !n.familie && !n.punkt;
-  const pfade = linien.map((l, i) => `<path data-linie="${i}"${leer(l.nach) ? ' class="ist-leer"' : ""} d="${linienpfad(l.von, l.nach, z.linien, hoch)}"/>`).join("");
+  const pfade = linien.map((l, i) => `<path data-linie="${i}"${leer(l.nach) ? ' class="ist-leer"' : l.art ? ` class="${l.art}"` : ""} d="${linienpfad(l.von, l.nach, linienart, hoch)}">${l.titel ? `<title>${esc(l.titel)}</title>` : ""}</path>`).join("");
   // Tabulator und Vorlesen folgen den Generationen.
   const sortiert = [...knoten].sort((a, b) => (hoch ? a.y - b.y || a.x - b.x : a.x - b.x || a.y - b.y));
   const falten = z.export ? "" : sortiert.flatMap((k) => [k.falt && faltknopf(z, k, k.falt, k.verdeckt, z.form), k.falt2 && faltknopf(z, k, k.falt2, k.verdeckt2, z.form)]).filter(Boolean).join("");
   const mitte = knoten.find((k) => k.ebene === 0);
   return {
-    breite, hoehe, mitteX: mitte.x + mitte.b / 2, mitteY: mitte.y + mitte.h / 2, knoten, linien, hoch, hinweis: plan.hinweis,
+    breite, hoehe, mitteX: mitte.x + mitte.b / 2, mitteY: mitte.y + mitte.h / 2, knoten, linien, hoch, linienart, legende: plan.legende, hinweis: plan.hinweis,
     ids: new Set(knoten.flatMap((k) => [k.id, k.familie?.partner]).filter(Boolean)),
     html: `${koepfe.length ? `<div class="sb-gen">${koepfe.map(({ x, text, zahl }) => `<div style="left:${x + dx}px">${text}<span>${zahl}</span></div>`).join("")}</div>` : ""}<svg width="${breite}" height="${hoehe}" aria-hidden="true">${pfade}</svg>${sortiert.map((k) => knotenHtml(baum, z, k, hilfen)).join("")}${falten}`
   };
@@ -527,6 +637,7 @@ function orte(baum, z) {
     };
     if (p.geburt_datum && p.geburt_ort) halt(p.geburt_datum, p.geburt_ort, "*", "Geburt"); else halt(p.taufe_datum, p.taufe_ort, "~", "Taufe");
     for (const e of baum.partnerVon.get(id) || []) halt(e.datum, e.ort, paarzeichen(e), e.art);
+    for (const { ereignis: e, rolle } of baum.ereignisseVon.get(id) || []) if (rolle === "Hauptperson") halt(e.datum, e.ort, "•", e.art);
     if (p.tod_datum && p.tod_ort) halt(p.tod_datum, p.tod_ort, "†", "Tod"); else halt(p.begraebnis_datum, p.begraebnis_ort, "†", "Begräbnis");
     halte.sort((a, b) => a.j - b.j);
     if (halte.length) wege.push({ id, p, halte });
@@ -595,6 +706,8 @@ export function zeichnen(baum, z, hilfen) {
     case "nachfahren": return knotenbaum(baum, z, nachfahrenplan(baum, z), hilfen);
     case "sanduhr": return knotenbaum(baum, z, doppelplan(baum, z, false), hilfen);
     case "klassisch": return knotenbaum(baum, z, doppelplan(baum, z, true), hilfen);
+    case "netz": return knotenbaum(baum, z, netzplan(baum, z), hilfen);
+    case "verbindung": return knotenbaum(baum, z, verbindungsplan(baum, z), hilfen);
     case "familie": return knotenbaum(baum, z, familienplan(baum, z), hilfen);
     default: return knotenbaum(baum, z, ahnenplan(baum, z), hilfen);
   }

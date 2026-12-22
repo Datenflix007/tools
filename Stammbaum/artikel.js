@@ -144,6 +144,8 @@ export function entwurf(baum, id) {
     if (e?.ende_art === "verwitwet") { const q = baum.personen.get(f.partner); s.push(`Sie endete mit dem Tod${q.tod_datum ? ` von ${q.vorname || vollname(q)} (${q.tod_datum})` : ""}.`); }
     absaetze.push(s.join(" "));
   });
+  const stationen = (baum.ereignisseVon.get(id) || []).filter((x) => x.ereignis.art !== "Verbindung");
+  if (stationen.length) absaetze.push(`Weitere Stationen:\n\n${stationen.map(({ ereignis: e, rolle }) => { const haupt = e.beteiligte.find((b) => b.rolle === "Hauptperson" && b.id !== id); return `- ${[e.datum, e.ort].filter(Boolean).join(", ") || "Undatiert"}: ${rolle === "Hauptperson" ? e.art : `${rolle} bei ${e.art}${haupt ? ` von ${link(haupt.id)}` : ""}`}${e.beschreibung ? `. ${e.beschreibung}` : ""}`; }).join("\n")}`);
   if (p.tod_datum || p.tod_ort) {
     const alter = p.tod_datum ? alterBei(p, p.tod_datum) : "";
     let s = `${er} starb${wann(p.tod_datum)}${wo(p.tod_ort)}${alter ? ` im Alter von ${alter} Jahren` : ""}.${belege("Tod")}`;

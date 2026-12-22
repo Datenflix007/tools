@@ -21,6 +21,8 @@ export function exportkopie(SQL, baum, { lebendeSchuetzen }) {
       kopie.db.run("DELETE FROM artikel WHERE person_id = ?", [id]);
       kopie.db.run("DELETE FROM quelle WHERE person_id = ?", [id]);
       kopie.db.run("DELETE FROM frage WHERE person_id = ?", [id]);
+      kopie.db.run("DELETE FROM aussage WHERE person_id = ?", [id]);
+      kopie.db.run("DELETE FROM ereignis WHERE id IN (SELECT ereignis_id FROM ereignis_person WHERE person_id = ?)", [id]);
       // Auch Gruppenbilder zeigen die Person, deshalb fällt das ganze Medium weg.
       kopie.db.run("DELETE FROM medium WHERE id IN (SELECT medium_id FROM medium_person WHERE person_id = ?)", [id]);
     }
@@ -35,6 +37,7 @@ export function teilbaumBytes(kopie, ids, mitte) {
   kopie.transaktion(() => {
     for (const a of fremd) kopie.loeschen("artikel", a.id);
     for (const id of kopie.personen.keys()) if (!ids.has(id)) kopie.loeschen("person", id);
+    kopie.ereignisseAufraeumen();
     kopie.setInfo("mittelpunkt", ids.has(mitte) ? mitte : [...ids][0]);
     kopie.db.run("DELETE FROM info WHERE schluessel LIKE 'anordnung:%'");
   });

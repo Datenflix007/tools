@@ -4,7 +4,7 @@ Ein Stammbaum ist eine einzelne SQLite-3-Datei (`.sqlite`). Sie lässt sich auch
 [DB Browser for SQLite](https://sqlitebrowser.org/), Python (`sqlite3`) oder R auswerten.
 
 - `PRAGMA application_id` = `0x53544d42` („STMB“)
-- `PRAGMA user_version` = Schemaversion, derzeit `3`. Dateien der Versionen 1 und 2 stellt die Seite beim Öffnen um.
+- `PRAGMA user_version` = Schemaversion, derzeit `4`. Dateien der Versionen 1 bis 3 stellt die Seite beim Öffnen um.
 
 | Tabelle | Inhalt |
 | --- | --- |
@@ -16,8 +16,11 @@ Ein Stammbaum ist eine einzelne SQLite-3-Datei (`.sqlite`). Sie lässt sich auch
 | `medium` | Bilder und Dokumente: `daten` enthält die vollständige Datei, `vorschau` ein kleines JPEG, `quelle_id` die zugehörige Quelle |
 | `medium_person` | wer zu einem Medium gehört; `portraet` = 1 für das Bild im Stammbaum |
 | `artikel` | Biographien (mit `person_id`) und freie Artikel: `art`, `titel`, `text`, `verfasser`, `datum`, `schlagworte`, `stand` |
+| `ereignis` | Stationen und Anlässe: `art`, `datum`, `ort`, `beschreibung`, `quelle_id` |
+| `ereignis_person` | wer beteiligt war und in welcher `rolle` (`Hauptperson`, `Pate`, `Trauzeugin`, …) |
+| `aussage` | was eine Quelle zu einem Feld der Person behauptet: `feld` (Spalte in `person`), `wert`, `quelle_id`, `gewicht` (0 bis 3), `begruendung` |
 | `metadatum` | freie Angaben als Paar `feld` und `wert`; `objekt` (`person`, `medium`, `quelle`, `artikel`) und `objekt_id` sagen, wozu |
-| `info` | Einstellungen: `mittelpunkt` = ID der Ausgangsperson, `stammdaten` (JSON mit Titel, Bearbeitung, Beschreibung, Rechten), `darstellung`, `aussehen` (JSON), `anordnung:<Darstellung>:<ID>` = von Hand verschobene Knoten (JSON, Versatz in Pixeln) |
+| `info` | Einstellungen: `mittelpunkt` = ID der Ausgangsperson, `stammdaten` (JSON mit Titel, Bearbeitung, Beschreibung, Rechten), `darstellung`, `aussehen` (JSON), `abfragen` (JSON, gespeicherte Abfragen), `anordnung:<Darstellung>:<ID>` = von Hand verschobene Knoten (JSON, Versatz in Pixeln) |
 
 `nachname` ist der Geburtsname, der Ehename steht in `ehename`. Datumsangaben sind freier Text
 (`12.03.1784`, `um 1780`, `vor 1802`, `zwischen 1810 und 1815`, `12.03.1690 (julianisch)`).
@@ -42,6 +45,10 @@ JOIN person k ON k.id = kind_id
 JOIN person e ON e.id = elternteil_id;
 ```
 
+Unter „Abfragen“ und „SQL verwenden“ lassen sich solche Abfragen direkt auf der Seite ausführen, nur lesend.
+
+Der Verlauf für „Rückgängig“ liegt nur im Arbeitsspeicher und steht nicht in der Datei.
+
 ## Bibliothek
 
 `vendor/` enthält [sql.js](https://github.com/sql-js/sql.js) 1.17.0 (MIT-Lizenz, siehe
@@ -49,3 +56,4 @@ JOIN person e ON e.id = elternteil_id;
 Für den PDF-Export kommen erst bei Bedarf hinzu: [pdf-lib](https://github.com/Hopding/pdf-lib) 1.17.1 und
 [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) 1.1.1 (beide MIT-Lizenz) sowie die Schrift DejaVu Sans Condensed 2.37
 (siehe `vendor/DejaVu-LICENSE.txt`).
+`schriften/` enthält Alegreya und Alegreya Sans von Juan Pablo del Peral (SIL Open Font License, siehe Lizenzdateien dort).

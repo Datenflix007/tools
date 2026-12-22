@@ -77,6 +77,118 @@ export function verwandtschaft(baum, a, b) {
   return null;
 }
 
+/** Genetischer Verwandtschaftskoeffizient, auch bei Ahnenschwund: 0,5 für Eltern und Kind, 0,125 für Cousins. */
+export function koeffizient(baum, a, b) {
+  const tiefe = new Map();
+  const hoehe = (id, pfad = new Set()) => {
+    if (tiefe.has(id)) return tiefe.get(id);
+    if (pfad.has(id)) return 0;
+    const e = (baum.elternVon.get(id) || []).filter((x) => x.art === "leiblich");
+    const t = e.length ? 1 + Math.max(...e.map((x) => hoehe(x.id, new Set([...pfad, id])))) : 0;
+    tiefe.set(id, t);
+    return t;
+  };
+  const merk = new Map();
+  const phi = (x, y) => {
+    if (!x || !y) return 0;
+    if (hoehe(x) < hoehe(y)) [x, y] = [y, x];
+    const k = `${x}|${y}`;
+    if (merk.has(k)) return merk.get(k);
+    const [v, m] = (baum.elternVon.get(x) || []).filter((e) => e.art === "leiblich").map((e) => e.id);
+    const w = x === y ? 0.5 * (1 + phi(v, m)) : v || m ? 0.5 * (phi(v, y) + phi(m, y)) : 0;
+    merk.set(k, w);
+    return w;
+  };
+  return 2 * phi(a, b);
+}
+
+/** Personen auf dem kürzesten Weg von a nach b über Eltern, Kinder und Beziehungen; beide Eltern gehören dazu. */
+export function verbindungsweg(baum, a, b) {
+  const vorher = new Map([[a, null]]);
+  const schlange = [a];
+  for (let i = 0; i < schlange.length && !vorher.has(b); i++) {
+    const id = schlange[i];
+    const nachbarn = [...(baum.elternVon.get(id) || []).map((e) => e.id), ...(baum.kinderVon.get(id) || []).map((k) => k.id), ...(baum.partnerVon.get(id) || []).map((e) => e.partner)];
+    for (const n of nachbarn) if (!vorher.has(n)) { vorher.set(n, id); schlange.push(n); }
+  }
+  if (!vorher.has(b)) return null;
+  const weg = [];
+  for (let x = b; x !== null; x = vorher.get(x)) weg.unshift(x);
+  const ids = new Set(weg);
+  for (const id of weg) { const e = (baum.elternVon.get(id) || []).map((x) => x.id); if (e.some((x) => weg.includes(x))) e.forEach((x) => ids.add(x)); }
+  return { weg, ids };
+}
+
+/* ---------- Aussagen abwägen ---------- */
+
+export const GEWICHTE = [[3, "Stark, etwa Originalurkunde"], [2, "Mittel, etwa Abschrift oder späterer Eintrag"], [1, "Schwach, etwa Erzählung oder Onlinebaum"]];
+export const STRITTIG = { vorname: "Vorname", nachname: "Geburtsname", geburt_datum: "Geburtsdatum", geburt_ort: "Geburtsort", taufe_datum: "Taufdatum", taufe_ort: "Taufort", tod_datum: "Todesdatum", tod_ort: "Todesort", begraebnis_datum: "Begräbnisdatum", begraebnis_ort: "Begräbnisort", beruf: "Beruf" };
+
+/** Gewichtet widersprüchliche Angaben. Eine starke Quelle zählt mehr als zwei mittlere. */
+export function abwaegen(baum, id) {
+  const p = baum.personen.get(id);
+  const felder = new Map();
+  for (const a of baum.aussagenVon.get(id) || []) {
+    if (!STRITTIG[a.feld]) continue;
+    if (!felder.has(a.feld)) felder.set(a.feld, new Map());
+    const werte = felder.get(a.feld);
+    const schluessel = a.wert.trim().toLowerCase();
+    if (!werte.has(schluessel)) werte.set(schluessel, { wert: a.wert, punkte: 0, aussagen: [] });
+    const w = werte.get(schluessel);
+    w.punkte += [0, 1, 3, 7][a.gewicht] ?? 3;
+    w.aussagen.push(a);
+  }
+  return [...felder].map(([feld, werte]) => {
+    const liste = [...werte.values()].sort((a, b) => b.punkte - a.punkte);
+    const klar = liste.length < 2 || liste[0].punkte > liste[1].punkte;
+    return { feld, name: STRITTIG[feld], werte: liste, klar, aktuell: p[feld], abweichend: klar && Boolean(liste[0].wert) && liste[0].wert.trim().toLowerCase() !== p[feld].trim().toLowerCase() };
+  });
+}
+
+/* ---------- Lebenslauf ---------- */
+
+const vorGeburtstag = (m, geburt) => { const [tag, monat] = geburt.split(".").map(Number); return Number(m[2]) < monat || (Number(m[2]) === monat && Number(m[1]) < tag); };
+
+/** Alle datierten und undatierten Stationen eines Lebens in zeitlicher Folge. */
+export function lebenslauf(baum, id, name) {
+  const p = baum.personen.get(id);
+  const geboren = zeitraum(p.geburt_datum) ?? zeitraum(p.taufe_datum);
+  const liste = [];
+  const dazu = (datum, ort, text, rang, mehr = {}) => {
+    const s = zeitraum(datum);
+    const j = s ? (Number.isFinite(s[0]) ? (Number.isFinite(s[1]) ? (s[0] + s[1]) / 2 : s[0] + 0.5) : s[1] - 0.5) : null;
+    const m = datum.match(/^(\d{1,2})\.(\d{1,2})\.\d{4}$/);
+    const genau = s && geboren && s[0] === s[1] && geboren[0] === geboren[1];
+    liste.push({ datum, ort, text, folge: j === null ? null : j + (m ? (Number(m[2]) * 31 + Number(m[1])) / 400 - 0.5 : 0), rang, alter: genau && s[0] > geboren[0] ? `${m && /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(p.geburt_datum) ? s[0] - geboren[0] - (vorGeburtstag(m, p.geburt_datum) ? 1 : 0) : `etwa ${s[0] - geboren[0]}`}` : null, ...mehr });
+  };
+  if (p.geburt_datum || p.geburt_ort) dazu(p.geburt_datum, p.geburt_ort, "Geburt", 0);
+  if (p.taufe_datum || p.taufe_ort) dazu(p.taufe_datum, p.taufe_ort, "Taufe", 1);
+  for (const e of baum.partnerVon.get(id) || []) {
+    dazu(e.datum, e.ort, `${e.art === "Ehe" ? "Heirat" : e.art} mit ${name(e.partner)}`, 3, { person: e.partner });
+    if (e.ende_art && e.ende_art !== "verwitwet") dazu(e.ende_datum, "", `Beziehung mit ${name(e.partner)} ${e.ende_art}`, 5, { person: e.partner });
+    const q = baum.personen.get(e.partner);
+    const [tq, tp] = [baum.todesjahr(e.partner), baum.todesjahr(id)];
+    if (tq && !["geschieden", "getrennt", "annulliert"].includes(e.ende_art) && (!tp || tq < tp)) dazu(q.tod_datum || q.begraebnis_datum, q.tod_ort, `Tod von ${name(e.partner)}`, 6, { person: e.partner });
+  }
+  for (const k of baum.kinderVon.get(id) || []) { const q = baum.personen.get(k.id); dazu(q.geburt_datum || q.taufe_datum, q.geburt_ort || q.taufe_ort, `Geburt von ${name(k.id)}`, 4, { person: k.id }); }
+  for (const { ereignis: e, rolle } of baum.ereignisseVon.get(id) || []) {
+    // Eine als Ereignis erfasste Heirat (etwa wegen der Trauzeugen) nicht doppelt aufführen.
+    if (rolle === "Hauptperson" && /^(heirat|trauung|hochzeit|eheschließung)$/i.test(e.art)) {
+      const ehe = (baum.partnerVon.get(id) || []).find((x) => e.beteiligte.some((b) => b.id === x.partner && b.rolle === "Hauptperson"));
+      const schon = ehe && liste.find((x) => x.person === ehe.partner && x.rang === 3);
+      if (schon) { Object.assign(schon, { ereignis: e.id, datum: schon.datum || e.datum, ort: schon.ort || e.ort }); continue; }
+    }
+    const haupt = e.beteiligte.find((b) => b.rolle === "Hauptperson" && b.id !== id);
+    dazu(e.datum, e.ort, [rolle === "Hauptperson" ? e.art : `${rolle} bei: ${e.art}${haupt ? ` von ${name(haupt.id)}` : ""}`, e.beschreibung].filter(Boolean).join(". "), 4, { ereignis: e.id });
+  }
+  if (p.tod_datum || p.tod_ort || p.verstorben) dazu(p.tod_datum, p.tod_ort, "Tod", 8);
+  if (p.begraebnis_datum || p.begraebnis_ort) dazu(p.begraebnis_datum, p.begraebnis_ort, "Begräbnis", 9);
+  // Undatiertes steht nach seinem üblichen Platz im Leben, Tod und Begräbnis immer am Ende.
+  const datiert = liste.filter((x) => x.folge !== null && x.rang < 8).sort((a, b) => a.folge - b.folge || a.rang - b.rang);
+  const offen = liste.filter((x) => x.folge === null && x.rang < 8).sort((a, b) => a.rang - b.rang);
+  return [...offen.filter((x) => x.rang < 2), ...datiert, ...offen.filter((x) => x.rang >= 2), ...liste.filter((x) => x.rang >= 8)];
+}
+
 /* ---------- Doppelungen ---------- */
 
 /** Kölner Phonetik: gleich klingende Namen bekommen denselben Code (Meyer, Maier, Mayr). */
@@ -179,6 +291,8 @@ export function zusammenfuehren(baum, a, b) {
     }
     db.run("UPDATE quelle SET person_id = ? WHERE person_id = ?", [a, b]);
     db.run("UPDATE frage SET person_id = ? WHERE person_id = ?", [a, b]);
+    db.run("UPDATE aussage SET person_id = ? WHERE person_id = ?", [a, b]);
+    db.run("UPDATE OR IGNORE ereignis_person SET person_id = ? WHERE person_id = ?", [a, b]);
     db.run("INSERT OR IGNORE INTO medium_person SELECT medium_id, ?, CASE WHEN ? THEN 0 ELSE portraet END FROM medium_person WHERE person_id = ?", [a, baum.portraetVon.has(a) ? 1 : 0, b]);
     db.run("UPDATE artikel SET person_id = ? WHERE person_id = ?", [a, b]);
     db.run("UPDATE metadatum SET objekt_id = ? WHERE objekt = 'person' AND objekt_id = ?", [a, b]);

@@ -123,7 +123,7 @@ export function gedcomEinlesen(baum, text) {
   const auslassen = (tag) => ausgelassen.set(tag, (ausgelassen.get(tag) || 0) + 1);
   const ids = new Map();
   const ereignisse = { BIRT: ["geburt", "Geburt"], CHR: ["taufe", "Taufe"], BAPM: ["taufe", "Taufe"], DEAT: ["tod", "Tod"], BURI: ["begraebnis", "Begräbnis"] };
-  const bekannt = new Set(["NAME", "SEX", "OCCU", "NOTE", "SOUR", "FAMS", "FAMC", "CHAN", "RIN", "REFN", "_UID", "UID", "_MARNM", "FACT", "EVEN", ...Object.keys(MERKMALE), ...Object.keys(ereignisse)]);
+  const bekannt = new Set(["NAME", "SEX", "OCCU", "NOTE", "SOUR", "FAMS", "FAMC", "CHAN", "RIN", "REFN", "_UID", "UID", "_MARNM", "FACT", "EVEN", "ASSO", ...Object.keys(MERKMALE), ...Object.keys(ereignisse)]);
 
   baum.transaktion(() => {
     const quellen = (knoten, person, bezug) => {
@@ -165,9 +165,22 @@ export function gedcomEinlesen(baum, text) {
       for (const k of satz.kinder) {
         const feld = MERKMALE[k.tag] || (k.tag === "FACT" || k.tag === "EVEN" ? wert(k, "TYPE") || "Merkmal" : "");
         const inhalt = [k.wert === "Y" ? "" : k.wert.replaceAll("@@", "@").trim(), datumVonGedcom(wert(k, "DATE")), wert(k, "PLAC")].filter(Boolean).join(", ");
-        if (feld && inhalt) baum.einfuegen("metadatum", { objekt: "person", objekt_id: id, feld, wert: inhalt });
+        // Mit Datum oder Ort ist es ein Ereignis im Leben, sonst ein dauerhaftes Merkmal.
+        if (feld && (wert(k, "DATE") || wert(k, "PLAC"))) {
+          const e = baum.einfuegen("ereignis", { art: feld, datum: datumVonGedcom(wert(k, "DATE")), ort: wert(k, "PLAC"), beschreibung: k.wert === "Y" ? "" : k.wert.replaceAll("@@", "@").trim() });
+          baum.beteiligen(e, id);
+        } else if (feld && inhalt) baum.einfuegen("metadatum", { objekt: "person", objekt_id: id, feld, wert: inhalt });
       }
       satz.kinder.filter((k) => !bekannt.has(k.tag)).forEach((k) => auslassen(k.tag));
+    }
+
+    // Paten, Zeugen und andere Bezugspersonen
+    for (const satz of saetze.filter((s) => s.tag === "INDI")) for (const a of alle(satz, "ASSO")) {
+      const andere = ids.get(a.wert.trim());
+      if (!andere || andere === ids.get(satz.xref)) continue;
+      const e = baum.einfuegen("ereignis", { art: "Verbindung" });
+      baum.beteiligen(e, ids.get(satz.xref));
+      baum.beteiligen(e, andere, wert(a, "RELA") || "Beteiligt");
     }
 
     for (const fam of saetze.filter((s) => s.tag === "FAM")) {
@@ -269,6 +282,17 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
       if (p.beruf) schreiben(1, "OCCU", p.beruf);
       if (p.notiz) schreiben(1, "NOTE", p.notiz);
       for (const a of baum.artikel.values()) if (a.person_id === id && a.text.trim()) schreiben(1, "NOTE", `${a.titel || a.art}\n\n${klartext(baum, a.text)}`);
+      for (const { ereignis: e, rolle } of baum.ereignisseVon.get(id) || []) {
+        if (rolle !== "Hauptperson") continue;
+        const tag = Object.keys(MERKMALE).find((t) => MERKMALE[t] === e.art && ["RESI", "EMIG", "IMMI", "CONF", "GRAD", "RETI", "WILL", "CENS"].includes(t));
+        if (e.art !== "Verbindung") {
+          schreiben(1, tag || "EVEN", e.beschreibung);
+          if (!tag) schreiben(2, "TYPE", e.art);
+          if (e.datum) schreiben(2, "DATE", datumNachGedcom(e.datum));
+          if (e.ort) schreiben(2, "PLAC", e.ort);
+        }
+        for (const b of e.beteiligte) if (b.id !== id && !geschuetzt.has(b.id)) { verweis(1, "ASSO", `@I${b.id}@`); schreiben(2, "RELA", b.rolle); }
+      }
       for (const m of baum.metadaten("person", id)) {
         const tag = Object.keys(MERKMALE).find((t) => MERKMALE[t] === m.feld && ["RELI", "EDUC", "TITL", "NATI", "DSCR", "PROP"].includes(t));
         schreiben(1, tag || "FACT", m.wert);
