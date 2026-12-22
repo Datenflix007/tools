@@ -314,11 +314,12 @@ async function neuerBaum() {
   }
 }
 
-async function beispiel() {
+async function beispiel(gross = false) {
   try {
+    const fuellen = gross ? (await import("./beispiel-gross.js")).grossesBeispiel : beispielFuellen;
     const baum = new Stammbaum(await sqlBereit());
-    beispielFuellen(baum);
-    baumEinsetzen(baum, { name: "beispiel.sqlite", probe: true });
+    fuellen(baum);
+    baumEinsetzen(baum, { name: gross ? "beispiel-gross.sqlite" : "beispiel.sqlite", probe: true });
     melden("Diese Familie ist erfunden. Probiere alles aus, es kann nichts kaputtgehen.");
   } catch (fehler) {
     melden(fehler.message);
@@ -367,7 +368,7 @@ async function zeigeStart() {
         ${entwurf ? `<div class="sb-weiter"><p>In „${esc(entwurf.name)}“ gibt es Änderungen vom ${esc(new Date(entwurf.zeit).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }))}, die nicht gespeichert wurden.</p><div><button class="sb-knopf" data-tun="entwurf">Wiederherstellen</button><button class="sb-knopf sb-knopf--gefahr" data-tun="entwurf-weg">Verwerfen</button></div></div>` : ""}
         ${letzte?.handle ? `<div class="sb-weiter"><p>Zuletzt bearbeitet: „${esc(letzte.name)}“</p><div><button class="sb-knopf" data-tun="letzte">Weiterarbeiten</button><button class="sb-knopf" data-tun="letzte-weg">Eintrag entfernen</button></div></div>` : ""}
         <div class="sb-start__knoepfe"><button class="sb-knopf sb-knopf--haupt" data-tun="oeffnen">Datei öffnen</button><button class="sb-knopf" data-tun="neu">Neuen Stammbaum beginnen</button></div>
-        <button class="sb-link" data-tun="beispiel">Erst mit einer Beispielfamilie ausprobieren</button>
+        <p class="sb-start__probe"><span>Erst mit einer erfundenen Familie ausprobieren:</span><button class="sb-link" data-tun="beispiel">klein, 17 Personen</button> <button class="sb-link" data-tun="beispiel-gross">groß, über 1100 Personen</button></p>
       </div>
       <div class="sb-start__bild">${leereTafel()}</div>
     </section>
@@ -520,6 +521,22 @@ function zoomen(faktor, px, py) {
   masse();
   rolle.scrollLeft = x * z.zoom - px;
   rolle.scrollTop = y * z.zoom - py;
+}
+
+/** Beim Wechsel der Darstellung: alles zeigen, solange es lesbar bleibt, sonst rund um die gewählte Person. */
+function lesbarEinpassen() {
+  zoomen(0);
+  const rolle = $(".sb-rolle");
+  if (!rolle || !z.plan || z.zoom >= 0.5) return;
+  z.zoom = 0.6;
+  masse();
+  const k = z.plan.knoten?.find((n) => n.id === z.gewaehlt) || z.plan.knoten?.find((n) => n.id === (z.teil ?? z.mitte));
+  if (!k) return;
+  const karte = rolle.querySelector(".ist-gewaehlt") || rolle.querySelector(`[data-person="${k.id}"]`);
+  if (!karte) return;
+  const [a, b] = [karte.getBoundingClientRect(), rolle.getBoundingClientRect()];
+  rolle.scrollLeft += a.left + a.width / 2 - b.left - rolle.clientWidth / 2;
+  rolle.scrollTop += a.top + a.height / 2 - b.top - rolle.clientHeight / 2;
 }
 
 /* ---------- Export ---------- */
@@ -779,7 +796,7 @@ function sqlAusfuehren() {
 
 const BEFEHLE = [
   ...Object.entries(REITER).map(([k, [t]]) => [t, () => reiterWaehlen(k), "Bereich"]),
-  ...Object.entries(DARSTELLUNGEN).map(([k, t]) => [`Darstellung ${t}`, () => { z.ansicht = "baum"; if (k === "verbindung" && !z.ziel) z.ziel = z.gewaehlt; z.form = k; z.baum.setInfo("darstellung", k); z.zoom = 1; zeigeAnsicht({ zentrieren: true }); zoomen(0); }, "Stammbaum"]),
+  ...Object.entries(DARSTELLUNGEN).map(([k, t]) => [`Darstellung ${t}`, () => { z.ansicht = "baum"; if (k === "verbindung" && !z.ziel) z.ziel = z.gewaehlt; z.form = k; z.baum.setInfo("darstellung", k); z.zoom = 1; zeigeAnsicht({ zentrieren: true }); lesbarEinpassen(); }, "Stammbaum"]),
   ["Speichern", () => speichern(), "Datei"], ["Rückgängig", () => zurueckOderVor("rueckgaengig"), "Bearbeiten"], ["Wiederholen", () => zurueckOderVor("wiederholen"), "Bearbeiten"],
   ["Neue Person anlegen", () => ersteAnlegen(), "Bearbeiten"], ["Neues Ereignis anlegen", () => ereignisNeu(), "Bearbeiten"], ["Neuer Artikel", () => artikelNeu(), "Bearbeiten"],
   ["Exportieren als PDF oder HTML", () => exportieren(), "Datei"], ["Familienbuch erstellen", () => textExport("buch"), "Datei"], ["SQL-Abfrage", () => { z.sql ??= Object.values(SQL_BEISPIELE)[0]; reiterWaehlen("abfragen"); }, "Abfragen"],
@@ -1701,7 +1718,7 @@ const AKTIONEN = {
   sql: () => { z.sql = Object.values(SQL_BEISPIELE)[0]; zeigeAbfragen(); }, "sql-los": sqlAusfuehren,
   "sql-ende": () => { z.sql = null; zeigeAbfragen(); },
   "sql-csv": () => { sqlAusfuehren(); if (z.sqlErgebnis) herunterladen(alsCsv(z.sqlErgebnis.spalten, z.sqlErgebnis.zeilen), "abfrage.csv", "text/csv;charset=utf-8"); },
-  oeffnen, neu: neuerBaum, beispiel, schliessen, erste: ersteAnlegen,
+  oeffnen, neu: neuerBaum, beispiel: () => beispiel(), "beispiel-gross": () => beispiel(true), schliessen, erste: ersteAnlegen,
   letzte: letzteOeffnen, "letzte-weg": async () => { await merker.weg("letzte"); zeigeStart(); },
   entwurf: entwurfOeffnen, "entwurf-weg": async () => { await merker.weg("entwurf"); zeigeStart(); },
   speichern: () => speichern(), "speichern-unter": () => speichern(true),
@@ -1771,7 +1788,7 @@ app.addEventListener("click", (ereignis) => {
   else if (d.abfrageLaden) { const a = gespeicherteAbfragen()[d.abfrageLaden]; z.abfrage = { alle: a.alle !== false, regeln: a.regeln.filter((x) => ABFRAGEFELDER[x.feld]).map((x) => ({ ...x })) }; zeigeAbfragen(); }
   else if (d.abfrageWeg) { z.baum.setInfo("abfragen", JSON.stringify(gespeicherteAbfragen().filter((_, i) => i !== Number(d.abfrageWeg)))); geaendert(); }
   else if (d.sqlbeispiel) { $("#sqltext").value = SQL_BEISPIELE[d.sqlbeispiel]; sqlAusfuehren(); }
-  else if (d.formWahl) { if (d.formWahl === "verbindung" && !z.ziel) z.ziel = z.gewaehlt; z.form = d.formWahl; z.zoom = 1; z.baum.setInfo("darstellung", z.form); geaendert(); zeigeBaum(true); if (["faecher", "kreis", "sanduhr", "klassisch", "familie", "orte", "netz", "verbindung"].includes(z.form)) zoomen(0); }
+  else if (d.formWahl) { if (d.formWahl === "verbindung" && !z.ziel) z.ziel = z.gewaehlt; z.form = d.formWahl; z.zoom = 1; z.baum.setInfo("darstellung", z.form); geaendert(); zeigeBaum(true); if (["faecher", "kreis", "sanduhr", "klassisch", "familie", "orte", "netz", "verbindung"].includes(z.form)) lesbarEinpassen(); }
   else if (d.falt) { z.zu.has(d.falt) ? z.zu.delete(d.falt) : z.zu.add(d.falt); zeigeBaum(); }
   else if (d.vereine) vereinen(...d.vereine.split("-").map(Number));
   else if (d.verschieden) { z.baum.setInfo("abgelehnt", JSON.stringify([...ablehnungen(), d.verschieden])); geaendert(); }
@@ -1818,7 +1835,7 @@ app.addEventListener("change", (ereignis) => {
     $("#verwandtAntwort").textContent = !feld.value ? "" : !nr ? "Wähle eine Person aus der Vorschlagsliste." : v ? `${vollname(person(nr))} ist: ${v.wort}.${v.gemeinsam.length && !v.gemeinsam.includes(nr) && !v.gemeinsam.includes(z.gewaehlt) ? ` Gemeinsame Vorfahren: ${v.gemeinsam.map((g) => vollname(person(g))).join(" und ")}.` : ""}` : "Keine Verbindung bekannt.";
     return;
   }
-  if (feld.id === "ziel") { const nr = nummerAusListe(feld.value); if (nr) { z.ziel = nr; zeigeBaum(true); zoomen(0); } else if (feld.value) melden("Wähle eine Person aus der Vorschlagsliste."); return; }
+  if (feld.id === "ziel") { const nr = nummerAusListe(feld.value); if (nr) { z.ziel = nr; zeigeBaum(true); lesbarEinpassen(); } else if (feld.value) melden("Wähle eine Person aus der Vorschlagsliste."); return; }
   if (feld.id === "abfrageAlle") { z.abfrage.alle = feld.value === "ja"; zeigeAbfragen(); return; }
   if (feld.id === "sqltext") { z.sql = feld.value; return; }
   if (d.r) {
