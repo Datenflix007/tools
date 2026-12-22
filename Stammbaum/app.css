@@ -378,6 +378,98 @@ button.sb-paarknoten:hover { border-color: var(--akzent); }
 .ist-treffer { box-shadow: 0 0 0 3px var(--akzent); }
 .sb-teilleiste input { width: 280px; max-width: 100%; }
 
+/* ---------- Leseansicht einer Person ---------- */
+.sb-symbol { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.sb-symbol:hover:enabled { background: var(--schwebe); }
+.sb-symbol:disabled { opacity: .3; cursor: default; }
+.sb-symbol svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sb-symbol[aria-pressed="true"] { color: var(--messing); }
+.sb-symbol[aria-pressed="true"] svg { fill: currentColor; }
+.sb-thema { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; padding: 0 12px; border: 1px solid var(--rand); font-weight: 700; }
+.sb-thema svg:nth-of-type(2) { display: none; }
+.sb-thema span::before { content: "Hell"; }
+@media (prefers-color-scheme: dark) { :root:not([data-thema="hell"]) .sb-thema svg:nth-of-type(1) { display: none; } :root:not([data-thema="hell"]) .sb-thema svg:nth-of-type(2) { display: block; } :root:not([data-thema="hell"]) .sb-thema span::before { content: "Dunkel"; } }
+:root[data-thema="dunkel"] .sb-thema svg:nth-of-type(1) { display: none; }
+:root[data-thema="dunkel"] .sb-thema svg:nth-of-type(2) { display: block; }
+:root[data-thema="dunkel"] .sb-thema span::before { content: "Dunkel"; }
+.sb-lesekopf { display: flex; align-items: center; gap: 2px; margin: -6px -8px 10px; }
+.sb-lesekopf .sb-knopf { min-height: 38px; margin-left: auto; }
+.sb-lesekopf .sb-knopf + .sb-knopf { margin-left: 6px; }
+.sb-lesen h2 { padding-bottom: 6px; border-bottom: 1px solid var(--rand); font-size: 1.75rem; }
+.sb-lesen .sb-bezug { margin-top: 6px; }
+.sb-lesen h3 { margin: 28px 0 8px; padding: 0 0 4px; border-top: 0; border-bottom: 1px solid var(--zart); font: 500 1.22rem/1.3 var(--titelschrift); }
+.sb-infokasten { margin: 16px 0; border: 1px solid var(--rand); background: var(--bg); font-size: .94rem; line-height: 1.4; }
+.sb-infokasten > button { display: block; width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--rand); background: var(--zart); cursor: pointer; }
+.sb-infokasten img { display: block; max-width: 100%; max-height: 360px; margin: 0 auto; }
+.sb-infokasten dl { margin: 0; }
+.sb-infokasten dl div { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 10px; padding: 7px 12px; }
+.sb-infokasten dl div + div { border-top: 1px solid var(--zart); }
+.sb-infokasten dt { font-weight: 700; }
+.sb-infokasten dd { margin: 0; overflow-wrap: anywhere; }
+.sb-infokasten .sb-link, .sb-lesetext .sb-link, .sb-lesen .sb-lauf .sb-link { display: inline; min-height: 0; padding: 0; font: inherit; line-height: inherit; text-align: left; text-decoration-thickness: 1px; }
+.sb-link--ruhig { color: inherit; text-decoration-color: var(--rand); }
+.sb-streitig { padding: 0 6px; border-radius: 4px; background: var(--paar); font-size: .84em; }
+.sb-lesetext > p, .sb-lesetext li { line-height: 1.6; }
+.sb-lesetext > p + p { margin-top: 10px; }
+.sb-lesetext h4 { margin: 20px 0 4px; font: 500 1.12rem/1.3 var(--titelschrift); }
+.sb-lesetext ul { margin: 6px 0; padding-left: 20px; }
+.sb-lesetext blockquote { margin: 10px 0; padding-left: 14px; border-left: 3px solid var(--rand); color: var(--leise); }
+.sb-lesetext figure { margin: 14px 0; }
+.sb-lesetext figure img { max-width: 100%; }
+sup + sup::before { content: ", "; }
+.sb-lesen sup { color: var(--akzent); font-size: .72em; line-height: 0; }
+.sb-lesen .sb-fussnoten { margin: 0; padding-left: 24px; font-size: .92rem; }
+.sb-stand { margin-top: 22px; font-size: .86rem; }
+
+/* ---------- Orte, Quellen, Werkzeuge ---------- */
+.sb-klein { font-size: .88rem; }
+.sb-karte-kasten { position: relative; margin-top: 16px; }
+.sb-landkarte { position: relative; height: clamp(300px, 52dvh, 620px); overflow: hidden; border: 1px solid var(--rand); background: var(--flaeche); cursor: grab; touch-action: none; user-select: none; }
+.sb-landkarte:active { cursor: grabbing; }
+.sb-landkarte img { position: absolute; max-width: none; pointer-events: none; }
+.sb-landkarte svg { position: absolute; inset: 0; }
+.sb-gitter path { stroke: var(--zart); }
+.sb-gitter text { fill: var(--leise); font-size: 12px; }
+.sb-ortspunkt { fill: var(--akzent); fill-opacity: .72; stroke: var(--flaeche); stroke-width: 2; cursor: pointer; }
+.sb-ortspunkt:hover { fill-opacity: 1; }
+.sb-ortspunkt.ist-gewaehlt { fill: var(--messing); fill-opacity: 1; }
+.sb-ortsname { fill: var(--text); font-size: 14px; font-weight: 500; stroke: var(--flaeche); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.sb-massstab { position: absolute; right: 12px; bottom: 26px; padding-top: 2px; border: solid var(--text); border-width: 0 1px 2px; font-size: .8rem; line-height: 1.3; text-align: center; pointer-events: none; }
+.sb-herkunft { position: absolute; right: 0; bottom: 0; padding: 1px 7px; background: var(--flaeche); font-size: .78rem; }
+.sb-kartenknoepfe { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.sb-kartenknoepfe .sb-knopf { min-height: 38px; min-width: 40px; background: var(--hoch); }
+.sb-kartenleiste { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 10px; }
+.sb-kartenleiste input[type="range"] { width: 220px; accent-color: var(--akzent); }
+.sb-kartenleiste input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--akzent); }
+.sb-kartenleiste output { min-width: 2.6em; font-weight: 700; }
+.sb-ortsblatt { margin-top: 26px; padding: 18px 20px; border-left: 3px solid var(--messing); background: var(--flaeche); }
+.sb-liste .sb-ortsblatt h2 { margin: 0; font: 500 1.5rem/1.2 var(--titelschrift); }
+.sb-schmal { max-width: 460px; margin-top: 14px; }
+.sb-quellen { max-width: 860px; margin-top: 16px; }
+.sb-quellgruppe { border-top: 1px solid var(--zart); padding: 10px 0; }
+.sb-quellgruppe summary { cursor: pointer; }
+.sb-quellgruppe blockquote { margin: 6px 0 0; padding-left: 12px; border-left: 2px solid var(--rand); color: var(--leise); white-space: pre-line; }
+.sb-werkzeuginhalt { max-width: 860px; margin-top: 22px; }
+.sb-werkzeuginhalt > p { max-width: 68ch; }
+.sb-werkzeuginhalt li.sb-zeile { align-items: center; gap: 20px; padding: 14px 0; }
+.sb-rechner { display: grid; gap: 12px; max-width: 460px; margin-top: 16px; }
+.sb-rechner .sb-paar { margin-top: 0; }
+.sb-rechner #rRepublik { display: grid; gap: 12px; }
+.sb-rechner [hidden] { display: none !important; }
+.sb-paar--drei { grid-template-columns: repeat(3, 1fr); }
+.sb-ergebnis { padding: 14px 16px; background: var(--tipp); font-size: 1.06rem; }
+.sb-glossar { margin: 4px 0 0; }
+.sb-glossar div { display: grid; grid-template-columns: minmax(0, 15rem) 1fr; gap: 16px; padding: 6px 0; border-top: 1px solid var(--zart); }
+.sb-glossar dt { font-weight: 700; }
+.sb-glossar dd { margin: 0; }
+#glossar h3 { margin: 24px 0 6px; }
+.sb-suchorte { margin: 12px 0; padding: 0; list-style: none; }
+.sb-suchorte li { padding: 8px 0; border-top: 1px solid var(--zart); }
+.sb-bericht { width: 100%; margin: 8px 0 14px; border-collapse: collapse; font-size: .92em; }
+.sb-bericht th, .sb-bericht td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--rand); text-align: left; vertical-align: top; }
+.sb-nachkomme { margin-top: 9px; }
+.sb-nachkomme p { margin: 0; }
+
 /* ---------- Medien ---------- */
 .sb-kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 .sb-kacheln--gross { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin-top: 20px; }
@@ -479,7 +571,8 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-werk { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
   .sb-leiste, .sb-ansicht { grid-column: 1; }
   .sb-ansicht { grid-row: 2; }
-  .sb-heim { display: none; }
+  .sb-heim, .sb-thema { display: none; }
+  .sb-glossar div { grid-template-columns: 1fr; gap: 0; }
   .sb-ereignis summary { grid-template-columns: 1fr; gap: 0; }
   .sb-beteiligen { grid-template-columns: 1fr; }
   .sb-regel { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px solid var(--zart); }

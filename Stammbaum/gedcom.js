@@ -212,6 +212,12 @@ export function gedcomEinlesen(baum, text) {
     }
   });
   if (!ids.size) throw new Error("In der GEDCOM-Datei stehen keine Personen.");
+  // Koordinaten, die manche Programme zu Orten mitschreiben
+  const lagen = new Map();
+  const suchen = (knoten) => { for (const k of knoten) { const m = k.tag === "PLAC" && kind(k, "MAP"); if (m) lagen.set(k.wert.replaceAll("@@", "@").trim(), [wert(m, "LATI"), wert(m, "LONG")]); suchen(k.kinder); } };
+  suchen(saetze);
+  const grad = (t) => { const n = Number(t.replace(/^[NSEW]\s*/i, "")); return t && !Number.isNaN(n) ? (/^[SW]/i.test(t) ? -n : n) : null; };
+  baum.transaktion(() => { for (const [name, [b, l]] of lagen) if (name && grad(b) !== null && grad(l) !== null) baum.db.run("INSERT OR IGNORE INTO ort (name, breite, laenge) VALUES (?, ?, ?)", [name, grad(b), grad(l)]); });
   return { personen: ids.size, ausgelassen: [...ausgelassen].sort((a, b) => b[1] - a[1]), ansel: /^1 CHAR ANSEL/m.test(text) };
 }
 
@@ -234,6 +240,14 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
         zeilen.push(stueck ? `${kopf} ${stueck}` : kopf);
       });
     });
+  };
+  const platz = (name) => {
+    schreiben(2, "PLAC", name);
+    const o = baum.orte.get(name);
+    if (!o || o.breite === null) return;
+    schreiben(3, "MAP");
+    schreiben(4, "LATI", `${o.breite < 0 ? "S" : "N"}${Math.abs(o.breite)}`);
+    schreiben(4, "LONG", `${o.laenge < 0 ? "W" : "E"}${Math.abs(o.laenge)}`);
   };
   const verweis = (ebene, tag, ziel) => zeilen.push(`${ebene} ${tag} ${ziel}`);
   const geschuetzt = new Set(lebendeSchuetzen ? [...baum.personen.keys()].filter((id) => baum.moeglicherweiseLebend(id)) : []);
@@ -276,7 +290,7 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
         if (!datum && !ort && !zugehoerig.length && !nurTot) continue;
         schreiben(1, tag, !datum && !ort && tag !== "BURI" ? "Y" : "");
         if (datum) schreiben(2, "DATE", datumNachGedcom(datum));
-        if (ort) schreiben(2, "PLAC", ort);
+        if (ort) platz(ort);
         zugehoerig.forEach((q) => beleg(2, q));
       }
       if (p.beruf) schreiben(1, "OCCU", p.beruf);
@@ -289,7 +303,7 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
           schreiben(1, tag || "EVEN", e.beschreibung);
           if (!tag) schreiben(2, "TYPE", e.art);
           if (e.datum) schreiben(2, "DATE", datumNachGedcom(e.datum));
-          if (e.ort) schreiben(2, "PLAC", e.ort);
+          if (e.ort) platz(e.ort);
         }
         for (const b of e.beteiligte) if (b.id !== id && !geschuetzt.has(b.id)) { verweis(1, "ASSO", `@I${b.id}@`); schreiben(2, "RELA", b.rolle); }
       }
@@ -323,7 +337,7 @@ export function gedcomSchreiben(baum, { lebendeSchuetzen = false } = {}) {
       if (ehe.art === "Ehe") {
         schreiben(1, "MARR", ehe.datum || ehe.ort ? "" : "Y");
         if (ehe.datum) schreiben(2, "DATE", datumNachGedcom(ehe.datum));
-        if (ehe.ort) schreiben(2, "PLAC", ehe.ort);
+        if (ehe.ort) platz(ehe.ort);
       }
       const tag = { geschieden: "DIV", annulliert: "ANUL", getrennt: "EVEN" }[ehe.ende_art];
       if (tag) {

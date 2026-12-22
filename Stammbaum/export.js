@@ -22,6 +22,7 @@ export function exportkopie(SQL, baum, { lebendeSchuetzen }) {
       kopie.db.run("DELETE FROM quelle WHERE person_id = ?", [id]);
       kopie.db.run("DELETE FROM frage WHERE person_id = ?", [id]);
       kopie.db.run("DELETE FROM aussage WHERE person_id = ?", [id]);
+      kopie.db.run("DELETE FROM protokoll WHERE person_id = ?", [id]);
       kopie.db.run("DELETE FROM ereignis WHERE id IN (SELECT ereignis_id FROM ereignis_person WHERE person_id = ?)", [id]);
       // Auch Gruppenbilder zeigen die Person, deshalb fällt das ganze Medium weg.
       kopie.db.run("DELETE FROM medium WHERE id IN (SELECT medium_id FROM medium_person WHERE person_id = ?)", [id]);
@@ -38,6 +39,8 @@ export function teilbaumBytes(kopie, ids, mitte) {
     for (const a of fremd) kopie.loeschen("artikel", a.id);
     for (const id of kopie.personen.keys()) if (!ids.has(id)) kopie.loeschen("person", id);
     kopie.ereignisseAufraeumen();
+    kopie.db.run("DELETE FROM protokoll WHERE person_id IS NULL");
+    kopie.db.run("DELETE FROM info WHERE schluessel = 'lesezeichen'");
     kopie.setInfo("mittelpunkt", ids.has(mitte) ? mitte : [...ids][0]);
     kopie.db.run("DELETE FROM info WHERE schluessel LIKE 'anordnung:%'");
   });
@@ -107,7 +110,7 @@ async function befehle(element) {
     while (kasten !== element && getComputedStyle(kasten).display === "inline") kasten = kasten.parentElement;
     const k = lage(kasten.getBoundingClientRect());
     const rechts = getComputedStyle(kasten).overflow === "hidden" ? k.x + k.b - parseFloat(getComputedStyle(kasten).paddingRight) : Infinity;
-    for (const t of zeilen) liste.push({ art: "text", text: t.text, x: t.x, y: t.y + t.h / 2 + fs * 0.35, oben: hochgestellt ? undefined : t.y - 3, ueberschrift, fs, fett, farbe: f, breite: Math.max(20, Math.min(t.b, rechts - t.x)) });
+    for (const t of zeilen) liste.push({ art: "text", text: t.text, x: t.x, y: t.y + t.h / 2 + fs * 0.35, oben: hochgestellt ? undefined : t.y - 3, ueberschrift, fs, fett, farbe: f, breite: Math.max(Math.min(20, t.b), Math.min(t.b, rechts - t.x)) });
   };
 
   const svgText = (el) => {

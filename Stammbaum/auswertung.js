@@ -1,6 +1,7 @@
 /* Statistik über den Stammbaum und zusammengesetzte Abfragen. Alles rechnet im Browser. */
 import { zeitraum } from "./daten.js";
 import { vorfahrenAbstand } from "./fragen.js";
+import { klang } from "./klug.js";
 
 const genau = (s) => s && s[0] === s[1];
 const geburt = (p) => zeitraum(p.geburt_datum) ?? zeitraum(p.taufe_datum);
@@ -83,7 +84,7 @@ export function jahrestage(baum, tage = 14, heute = new Date()) {
 
 /* ---------- Abfragen ---------- */
 
-const TEXT = { enthaelt: "enthält", ist: "ist genau", beginnt: "beginnt mit", nicht: "enthält nicht", leer: "ist leer", gefuellt: "ist ausgefüllt" };
+const TEXT = { enthaelt: "enthält", ist: "ist genau", beginnt: "beginnt mit", klingt: "klingt wie", nicht: "enthält nicht", leer: "ist leer", gefuellt: "ist ausgefüllt" };
 const ZAHL = { gleich: "=", min: "mindestens", max: "höchstens", leer: "unbekannt" };
 const JANEIN = { ja: "ja", nein: "nein" };
 
@@ -137,6 +138,7 @@ export function abfragen(baum, mitte, { alle, regeln }) {
       case "gefuellt": return Boolean(text);
       case "ist": return text.split(" | ").includes(suche);
       case "beginnt": return Boolean(suche) && text.split(" | ").some((t) => t.startsWith(suche));
+      case "klingt": { const k = klang(suche); return Boolean(k) && text.split(/[^\p{L}]+/u).some((t) => t && klang(t) === k); }
       case "nicht": return !suche || !text.includes(suche);
       default: return Boolean(suche) && text.includes(suche);
     }
