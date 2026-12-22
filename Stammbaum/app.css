@@ -305,6 +305,19 @@ button.sb-paarknoten:hover { border-color: var(--akzent); }
 .sb-titel { font: 500 2rem/1.15 var(--titelschrift) !important; }
 .sb-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px 48px; max-width: 1180px; margin-top: 34px; }
 .sb-felder .ist-breit { grid-column: span 1; }
+/* Rechts die Karte mit allen Orten; wird die Fläche schmal, rückt sie unter den Titel. */
+.sb-ueberblick { container-type: inline-size; }
+.sb-ueberblick-raster { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 36%, 640px); grid-template-areas: "felder seite"; gap: 34px 48px; align-items: start; margin-top: 34px; }
+.sb-ueberblick-raster > .sb-felder { grid-area: felder; max-width: none; margin-top: 0; }
+.sb-ueberblick-seite { grid-area: seite; position: sticky; top: 0; min-width: 0; margin-top: -12px; padding-top: 12px; }
+.sb-ortsuebersicht .sb-knoepfe { margin-top: 10px; }
+.sb-landkarte--klein { height: clamp(300px, calc(100dvh - 330px), 760px); margin-top: 12px; cursor: default; touch-action: auto; }
+.sb-landkarte--klein .sb-ortspunkt { cursor: pointer; }
+@container (max-width: 860px) {
+  .sb-ueberblick-raster { grid-template-columns: minmax(0, 1fr); grid-template-areas: "seite" "felder"; }
+  .sb-ueberblick-seite { position: static; margin-top: 0; padding-top: 0; }
+  .sb-landkarte--klein { height: clamp(240px, 48dvh, 440px); }
+}
 .sb-felder h3 { margin-bottom: 4px; font-size: 1.12rem; }
 .sb-liste .sb-felder ul, .sb-verlauf { margin: 6px 0 0; }
 .sb-felder li:first-child { border-top: 0; }
@@ -568,6 +581,14 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
 .sb-ablage { position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center; background: rgba(11, 13, 16, .9); border: 3px dashed var(--akzent); font-size: 1.4rem; pointer-events: none; }
 
 @media (max-width: 1250px) { .sb-schreibflaeche { grid-template-columns: 1fr; } }
+/* Tablet quer und kleine Bildschirme: Leisten schmaler, damit in der Mitte genug Platz bleibt. */
+@media (min-width: 961px) and (max-width: 1320px) {
+  .sb-werk { grid-template-columns: 80px minmax(0, 1fr) clamp(300px, 30vw, 360px); }
+  .sb-reiter button { font-size: .78rem; }
+  .sb-blatt { padding: 16px 16px 60px; }
+  .sb-liste { padding-inline: 20px; }
+  .sb-leiste { padding-inline: 14px; }
+}
 @media (max-width: 960px) {
   .sb-start { grid-template-columns: 1fr; min-height: 0; }
   .sb-start > div:first-child { width: auto; margin: 0; padding: 40px 20px 32px; }
@@ -583,6 +604,9 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-beteiligen { grid-template-columns: 1fr; }
   .sb-regel { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px solid var(--zart); }
   .sb-felder { grid-template-columns: minmax(0, 1fr); }
+  .sb-liste { padding: 18px 16px 60px; }
+  .sb-titel { font-size: 1.6rem !important; }
+  .sb-ueberblick-raster { margin-top: 24px; }
   .sb-leiste { padding: 8px 12px; }
   .sb-leiste { gap: 8px; }
   .sb-datei { flex: 1 1 84px; }
