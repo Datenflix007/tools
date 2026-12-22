@@ -426,7 +426,13 @@ sup + sup::before { content: ", "; }
 .sb-karte-kasten { position: relative; margin-top: 16px; }
 .sb-landkarte { position: relative; height: clamp(300px, 52dvh, 620px); overflow: hidden; border: 1px solid var(--rand); background: var(--flaeche); cursor: grab; touch-action: none; user-select: none; }
 .sb-landkarte:active { cursor: grabbing; }
-.sb-landkarte img { position: absolute; max-width: none; pointer-events: none; }
+.sb-landkarte img { position: absolute; max-width: none; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.sb-landkarte img.ist-da { opacity: 1; }
+.sb-kacheln-ebene, .sb-kartenebene { position: absolute; inset: 0; }
+/* Kräftige Kartenfarben etwas zurücknehmen, damit die eigenen Orte vorn stehen; im Dunkeln umkehren. */
+.sb-kacheln-ebene { filter: saturate(.7); }
+@media (prefers-color-scheme: dark) { :root:not([data-thema="hell"]) .sb-kacheln-ebene { filter: invert(1) hue-rotate(180deg) saturate(.5) brightness(.85) contrast(.9); } }
+:root[data-thema="dunkel"] .sb-kacheln-ebene { filter: invert(1) hue-rotate(180deg) saturate(.5) brightness(.85) contrast(.9); }
 .sb-landkarte svg { position: absolute; inset: 0; }
 .sb-gitter path { stroke: var(--zart); }
 .sb-gitter text { fill: var(--leise); font-size: 12px; }

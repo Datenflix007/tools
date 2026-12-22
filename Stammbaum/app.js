@@ -1808,6 +1808,8 @@ function dazuholen() {
 const personenzeilen = (ids) => alsCsv(["Nr.", "Vorname", "Geburtsname", "Ehename", "Geburt", "Geburtsort", "Tod", "Todesort", "Beruf"], ids.map(person).map((p) => [p.id, p.vorname, p.nachname, p.ehename, p.geburt_datum, p.geburt_ort, p.tod_datum, p.tod_ort, p.beruf]));
 const hilfen = {
   z, $, app, person, fragen, melden, geaendert, herunterladen, reiterWaehlen, zeichen, kachel, bildadresse, warnkasten, fragezeile, lesezeichen, listenname, nummerAusListe, ausgeben, dazuholen,
+  /** Landkarte an, solange man sie nicht abgewählt hat. */
+  kartenwunsch: (an) => { if (an !== undefined) merken("stammbaum-karte", an ? "" : "aus"); try { return localStorage.getItem("stammbaum-karte") !== "aus"; } catch { return true; } },
   personenCsv: () => herunterladen(personenzeilen([...z.baum.personen.keys()]), "personen.csv", "text/csv;charset=utf-8")
 };
 const werk = werkstatt(hilfen);

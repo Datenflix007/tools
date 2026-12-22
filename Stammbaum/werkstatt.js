@@ -14,7 +14,7 @@ const heute = () => new Date().toLocaleDateString("de-DE", { day: "2-digit", mon
 
 export function werkstatt(k) {
   const { z, $, fragen, melden, geaendert, herunterladen } = k;
-  Object.assign(z, { ort: null, karte: null, kacheln: false, kartenjahr: null, quellensuche: "", werkzeug: "datum", glossarsuche: "" });
+  Object.assign(z, { ort: null, karte: null, kacheln: k.kartenwunsch(), kachelfehler: false, kartenjahr: null, quellensuche: "", werkzeug: "datum", glossarsuche: "" });
   const flaeche = () => $("#ansicht");
   const setzen = (html) => { const f = flaeche(); const oben = $(".sb-liste", f)?.scrollTop || 0; f.innerHTML = `<div class="sb-liste">${html}</div>`; $(".sb-liste", f).scrollTop = oben; };
   const personenknopf = (id) => `<button class="sb-link" data-person="${id}">${esc(langname(k.person(id)))}</button>`;
@@ -42,11 +42,11 @@ export function werkstatt(k) {
     const je = new Map();
     if (o) for (const x of o.l) je.set(x.person, [...(je.get(x.person) || []), [x.anlass, x.datum].filter(Boolean).join(" ")]);
     setzen(`<h2>Orte</h2><p>Je größer der Punkt, desto mehr Personen kommen dort vor. Die Lage bekannter Orte ist ungefähr hinterlegt, du kannst sie genauer eintragen.</p>
-      <div class="sb-karte-kasten"><div id="karte" class="sb-landkarte" tabindex="0" role="application" aria-label="Karte der Orte. Mit Pfeiltasten verschieben, mit Plus und Minus zoomen."></div>
+      <div class="sb-karte-kasten"><div id="karte" class="sb-landkarte" tabindex="0" role="application" aria-label="Karte der Orte. Mit Pfeiltasten verschieben, mit Plus und Minus zoomen."><div class="sb-kacheln-ebene"></div><div class="sb-kartenebene"></div></div>
         <div class="sb-kartenknoepfe"><button class="sb-knopf" data-karte="plus" aria-label="Vergrößern">+</button><button class="sb-knopf" data-karte="minus" aria-label="Verkleinern">−</button><button class="sb-knopf" data-karte="alles">Alles zeigen</button></div></div>
       <div class="sb-kartenleiste">${bis > von ? `<label class="sb-inline">Bis zum Jahr <input type="range" id="kartenjahr" min="${von}" max="${bis}" value="${z.kartenjahr ?? bis}"><output id="kartenjahrwert">${z.kartenjahr ?? bis}</output></label>` : ""}
-        <label class="sb-inline"><input type="checkbox" id="kacheln"${z.kacheln ? " checked" : ""}> Landkarte von OpenStreetMap laden</label></div>
-      <p class="sb-leise sb-klein">Mit der Landkarte ruft dein Browser Kartenbilder bei openstreetmap.org ab. Dabei wird sichtbar, welche Gegend du ansiehst, aber keine Namen oder Daten.</p>
+        <label class="sb-inline"><input type="checkbox" id="kacheln"${z.kacheln ? " checked" : ""}> Landkarte im Hintergrund</label></div>
+      <p class="sb-leise sb-klein">Die Kartenbilder kommen von openstreetmap.org. Dort wird sichtbar, welche Gegend du ansiehst, aber keine Namen oder Daten. Ohne Häkchen bleibt alles auf deinem Gerät.</p>
       ${o ? `<section class="sb-ortsblatt"><h2>${esc(o.name)}</h2>${eigen?.frueher ? `<p>Früher: ${esc(eigen.frueher)}</p>` : ""}${eigen?.notiz ? `<p>${esc(eigen.notiz)}</p>` : ""}
         <p>${o.lage ? `${o.lage.b.toLocaleString("de-DE")}° Nord, ${o.lage.l.toLocaleString("de-DE")}° Ost${o.lage.eigen ? "" : ", ungefähr"}` : "Lage unbekannt"}</p>
         <div class="sb-knoepfe"><button class="sb-knopf" data-werk="ort-aendern">Ort bearbeiten</button><button class="sb-knopf" data-schnellabfrage="ort" data-wert="${esc(o.name)}">Als Abfrage öffnen</button></div>
@@ -65,7 +65,7 @@ export function werkstatt(k) {
     // Einzelne weit entfernte Orte sollen die Heimatgegend nicht zu einem Punkt schrumpfen lassen.
     const quantil = (achse, q) => { const l = punkte.flatMap(({ n, p }) => Array(Math.min(n, 40)).fill(p[achse])).sort((a, b) => a - b); return l[Math.round((l.length - 1) * q)]; };
     const [x0, x1, y0, y1] = [quantil(0, 0.03), quantil(0, 0.97), quantil(1, 0.03), quantil(1, 0.97)];
-    z.karte = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.min(256 * 2 ** 12, Math.max(256, Math.min((B - 160) / Math.max(1e-6, x1 - x0), (H - 110) / Math.max(1e-6, y1 - y0)))) };
+    z.karte = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: einrasten(Math.min(256 * 2 ** 12, Math.max(256, Math.min((B - 160) / Math.max(1e-6, x1 - x0), (H - 110) / Math.max(1e-6, y1 - y0)))), Math.floor) };
   }
 
   function zeichneKarte() {
@@ -74,11 +74,10 @@ export function werkstatt(k) {
     const [B, H] = [el.clientWidth, el.clientHeight];
     const { x, y, s } = z.karte;
     const [ox, oy] = [x * s - B / 2, y * s - H / 2];
-    let grund = "", gitter = "";
-    if (z.kacheln) {
-      const stufe = Math.max(0, Math.min(18, Math.round(Math.log2(s / 256)))), n = 2 ** stufe, g = s / n;
-      for (let i = Math.floor(ox / g); i * g < ox + B; i++) for (let j = Math.max(0, Math.floor(oy / g)); j < n && j * g < oy + H; j++) grund += `<img src="https://tile.openstreetmap.org/${stufe}/${((i % n) + n) % n}/${j}.png" alt="" draggable="false" style="left:${i * g - ox}px;top:${j * g - oy}px;width:${g + 0.5}px;height:${g + 0.5}px">`;
-    } else {
+    let gitter = "";
+    const echt = z.kacheln && !z.kachelfehler;
+    kachelnLegen($(".sb-kacheln-ebene", el), echt, s, ox, oy, B, H);
+    if (!echt) {
       const [bO, lW] = vonWelt(ox / s, oy / s), [bU, lE] = vonWelt((ox + B) / s, (oy + H) / s);
       const schritt = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 45].find((d) => (lE - lW) / d < 9) || 90;
       const wert = (v) => v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
@@ -91,7 +90,7 @@ export function werkstatt(k) {
       return { name: o.name, n: new Set(l.map((e) => e.person)).size, px: wx * s - ox, py: wy * s - oy };
     }).filter((o) => (o.n || o.name === z.ort) && o.px > -40 && o.px < B + 40 && o.py > -40 && o.py < H + 40).sort((a, b) => b.n - a.n);
     const belegt = [];
-    const kreise = punkte.map((o) => ({ ...o, r: Math.min(30, 4 + Math.sqrt(o.n) * 1.5) }));
+    const kreise = punkte.map((o) => ({ ...o, r: echt ? Math.min(22, 5 + Math.sqrt(o.n) * 0.8) : Math.min(30, 4 + Math.sqrt(o.n) * 1.5) }));
     const namen = kreise.map((o) => {
       const breite = o.name.length * 7.4 + 8;
       // Rechts, links, darunter, darüber: der erste freie Platz gewinnt.
@@ -104,13 +103,42 @@ export function werkstatt(k) {
     // Maßstab: runde Strecke zwischen 60 und 150 Pixeln
     const kmProPixel = (40075 * Math.cos(vonWelt(x, y)[0] * GRAD)) / s;
     const km = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((d) => d / kmProPixel > 60) || 5000;
-    el.innerHTML = `${grund}<svg width="${B}" height="${H}"><g class="sb-gitter">${gitter}</g>${kreise.map((o) => `<circle class="sb-ortspunkt${o.name === z.ort ? " ist-gewaehlt" : ""}" data-ort="${esc(o.name)}" cx="${o.px}" cy="${o.py}" r="${o.r}"><title>${esc(o.name)}: ${mehrzahl(o.n, "Person", "Personen")}</title></circle>`).join("")}${namen}</svg>
-      <div class="sb-massstab" style="width:${km / kmProPixel}px">${km} km</div>${z.kacheln ? '<div class="sb-herkunft">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a></div>' : ""}`;
+    $(".sb-kartenebene", el).innerHTML = `<svg width="${B}" height="${H}"><g class="sb-gitter">${gitter}</g>${kreise.map((o) => `<circle class="sb-ortspunkt${o.name === z.ort ? " ist-gewaehlt" : ""}" data-ort="${esc(o.name)}" cx="${o.px}" cy="${o.py}" r="${o.r}"><title>${esc(o.name)}: ${mehrzahl(o.n, "Person", "Personen")}</title></circle>`).join("")}${namen}</svg>
+      <div class="sb-massstab" style="width:${km / kmProPixel}px">${km} km</div>${z.kacheln && z.kachelfehler ? '<div class="sb-herkunft">Die Landkarte ist gerade nicht erreichbar.</div>' : echt ? '<div class="sb-herkunft">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a></div>' : ""}`;
   }
+  /** Kartenbilder bleiben beim Verschieben stehen und werden nur neu ausgerichtet, sonst flackert es. */
+  function kachelnLegen(ebene, an, s, ox, oy, B, H) {
+    if (!an) { ebene.replaceChildren(); return; }
+    const stufe = Math.max(0, Math.min(19, Math.round(Math.log2(s / 256)))), n = 2 ** stufe, g = s / n;
+    const vorhanden = new Map([...ebene.children].map((b) => [b.dataset.k, b]));
+    const gebraucht = new Set();
+    for (let i = Math.floor(ox / g); i * g < ox + B; i++) for (let j = Math.max(0, Math.floor(oy / g)); j < n && j * g < oy + H; j++) {
+      const schluessel = `${stufe}/${i}/${j}`;
+      gebraucht.add(schluessel);
+      let bild = vorhanden.get(schluessel);
+      if (!bild) {
+        bild = new Image();
+        bild.dataset.k = schluessel;
+        bild.alt = "";
+        bild.draggable = false;
+        bild.addEventListener("load", () => { z.kachelgeladen = true; bild.classList.add("ist-da"); });
+        bild.addEventListener("error", () => { bild.remove(); if (!z.kachelgeladen && !z.kachelfehler) { z.kachelfehler = true; zeichneKarte(); } });
+        bild.src = `https://tile.openstreetmap.org/${stufe}/${((i % n) + n) % n}/${j}.png`;
+        ebene.append(bild);
+      }
+      const [l, o] = [Math.round(i * g - ox), Math.round(j * g - oy)];
+      Object.assign(bild.style, { left: `${l}px`, top: `${o}px`, width: `${Math.round((i + 1) * g - ox) - l}px`, height: `${Math.round((j + 1) * g - oy) - o}px` });
+    }
+    for (const [schluessel, bild] of vorhanden) if (!gebraucht.has(schluessel)) bild.remove();
+  }
+
+  // Auf ganzen Zoomstufen ist die Beschriftung der Kartenbilder am schärfsten.
+  const einrasten = (s, runden = Math.round) => (z.kacheln ? 256 * 2 ** Math.min(18, Math.max(0, runden(Math.log2(s / 256)))) : s);
+
   function karteZoomen(f, px, py) {
     const el = $("#karte");
     const c = z.karte;
-    const neu = Math.min(256 * 2 ** 17, Math.max(256, c.s * f));
+    const neu = einrasten(Math.min(256 * 2 ** 18, Math.max(256, z.kacheln ? c.s * (f > 1 ? 2 : 0.5) : c.s * f)));
     const [dx, dy] = [(px ?? el.clientWidth / 2) - el.clientWidth / 2, (py ?? el.clientHeight / 2) - el.clientHeight / 2];
     z.karte = { x: c.x + dx / c.s - dx / neu, y: Math.min(1, Math.max(0, c.y + dy / c.s - dy / neu)), s: neu };
     zeichneKarte();
@@ -313,6 +341,7 @@ export function werkstatt(k) {
     "ort-aendern": ortAendern, "quelle-umbenennen": quelleUmbenennen, "protokoll-neu": () => protokollieren(), "protokoll-aendern": (w) => protokollieren(Number(w)),
     dazu: () => k.dazuholen(), ics: kalenderExport, csv: () => k.personenCsv()
   };
+  let radweg = 0;
   let kartengriff = null, gezogen = false;
   k.app.addEventListener("pointerdown", (e) => { const el = e.target.closest("#karte"); if (!el || e.target.closest("a")) return; kartengriff = { x: e.clientX, y: e.clientY, von: { ...z.karte } }; gezogen = false; });
   addEventListener("pointermove", (e) => {
@@ -329,7 +358,9 @@ export function werkstatt(k) {
     if (punkt) { z.ort = punkt.dataset.ort; zeigeOrte(); }
   });
   addEventListener("pointercancel", () => { kartengriff = null; });
-  k.app.addEventListener("wheel", (e) => { const el = e.target.closest("#karte"); if (!el) return; e.preventDefault(); const r = el.getBoundingClientRect(); karteZoomen(Math.exp(-e.deltaY / 400), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  k.app.addEventListener("wheel", (e) => { const el = e.target.closest("#karte"); if (!el) return; e.preventDefault(); const r = el.getBoundingClientRect();
+    if (z.kacheln) { radweg = Math.sign(radweg) === Math.sign(e.deltaY) ? radweg + e.deltaY : e.deltaY; if (Math.abs(radweg) < 80) return; radweg = 0; }
+    karteZoomen(Math.exp(-e.deltaY / 400), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   k.app.addEventListener("keydown", (e) => {
     if (e.target.id !== "karte") return;
     const weg = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -60], ArrowDown: [0, 60] }[e.key];
@@ -353,7 +384,7 @@ export function werkstatt(k) {
     },
     eingabe(f) {
       if (f.id === "kartenjahr") { z.kartenjahr = f.value === f.max ? null : Number(f.value); $("#kartenjahrwert").textContent = f.value; zeichneKarte(); }
-      else if (f.id === "kacheln") { z.kacheln = f.checked; zeichneKarte(); }
+      else if (f.id === "kacheln") { z.kacheln = f.checked; Object.assign(z, { kachelfehler: false, kachelgeladen: false }); k.kartenwunsch(f.checked); z.karte.s = einrasten(z.karte.s); zeichneKarte(); }
       else if (f.id === "quellensuche") { z.quellensuche = f.value; const s = f.selectionStart; zeigeQuellen(); const n = $("#quellensuche"); n.focus(); n.setSelectionRange(s, s); }
       else if (f.id === "glossarsuche") { z.glossarsuche = f.value; $("#glossar").innerHTML = glossarliste(); }
       else if ("rechne" in f.dataset) rechnen();
