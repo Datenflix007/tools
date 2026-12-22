@@ -8,6 +8,26 @@
   --text: #e6e9ef; --leise: #9aa5b8; --rand: #334155;
   --akzent: #7dd3fc; --messing: #d3ad6b; --warn: #ffb4a2;
   --kopf: 67px;
+  --gewaehlt: #14202b; --paar: #191611; --raster: #222b38; --balken: #4a6379; --jahr: #c3ccda;
+  --vater: #24384a; --mutter: #40333a; --linie0: #23445c; --linie1: #255049; --linie2: #5a4426; --linie3: #56334b; --belegt: #1f4634; --unbelegt: #4a2a2a;
+}
+/* Stile gelten nur für die Zeichenfläche und den Export. */
+[data-stil="papier"], [data-stil="urkunde"], [data-stil="kontrast"] { color-scheme: light; color: var(--text); background: var(--bg); }
+[data-stil="papier"] {
+  --bg: #fff; --flaeche: #fff; --feld: #fff; --hoch: #f3f5f8; --text: #17202c; --leise: #566276; --rand: #a9b4c4; --akzent: #0b6a9c; --messing: #86601c;
+  --gewaehlt: #e3f1fa; --paar: #f6f0e4; --raster: #dfe4eb; --balken: #7d98af; --jahr: #46536a;
+  --vater: #dce9f3; --mutter: #f3e3e8; --linie0: #d3e5f2; --linie1: #d5ebe3; --linie2: #f3e4c8; --linie3: #eedbe8; --belegt: #d6edde; --unbelegt: #f6dcd8;
+}
+[data-stil="urkunde"] {
+  --bg: #f0e6cf; --flaeche: #f9f2e0; --feld: #f9f2e0; --hoch: #f9f2e0; --text: #33261a; --leise: #6d5a43; --rand: #b59e77; --akzent: #8c2f1f; --messing: #7a4f1d;
+  --gewaehlt: #fffaf0; --paar: #e6d7b6; --raster: #dccda9; --balken: #a08a63; --jahr: #5d4a34;
+  --vater: #d9dcc8; --mutter: #ead0be; --linie0: #cfd6cd; --linie1: #d5d9b2; --linie2: #ecd19b; --linie3: #e3c0ae; --belegt: #cfdcb4; --unbelegt: #ebc4b1;
+}
+[data-stil="urkunde"] .sb-karte, [data-stil="urkunde"] .sb-ahnenliste, [data-stil="urkunde"] text { font-family: Georgia, "Times New Roman", serif; }
+[data-stil="kontrast"] {
+  --bg: #fff; --flaeche: #fff; --feld: #fff; --hoch: #fff; --text: #000; --leise: #333; --rand: #000; --akzent: #000; --messing: #000;
+  --gewaehlt: #e6e6e6; --paar: #fff; --raster: #ccc; --balken: #777; --jahr: #222;
+  --vater: #fff; --mutter: #ececec; --linie0: #fff; --linie1: #ececec; --linie2: #dcdcdc; --linie3: #cbcbcb; --belegt: #fff; --unbelegt: #d4d4d4;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -82,7 +102,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .sb-karte { position: absolute; width: 210px; height: 64px; padding: 7px 10px 7px 12px; border: 1px solid var(--rand); border-radius: 4px; background: var(--flaeche); text-align: left; line-height: 1.3; cursor: pointer; overflow: hidden; }
 .sb-karte:hover { border-color: var(--leise); }
-.sb-karte.ist-gewaehlt { border-color: var(--akzent); box-shadow: 0 0 0 1px var(--akzent); background: #14202b; }
+.sb-karte.ist-gewaehlt { border-color: var(--akzent); box-shadow: 0 0 0 1px var(--akzent); background: var(--gewaehlt); }
 .sb-karte.ist-mitte { border-left: 4px solid var(--messing); padding-left: 9px; }
 .sb-karte b, .sb-karte span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-karte b { font-size: .93rem; }
@@ -97,16 +117,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sb-werkzeug .sb-knopf { min-width: 40px; padding-inline: 10px; background: var(--hoch); }
 .sb-werkzeug select { max-width: 11.5rem; background: var(--hoch); min-height: 40px; width: auto; }
 
-.sb-formen { display: flex; flex: none; gap: 6px; padding: 10px 18px 6px; overflow-x: auto; }
+.sb-formen { display: flex; flex: none; flex-wrap: wrap; gap: 6px; padding: 10px 18px 6px; overflow-x: auto; }
 .sb-formen button { flex: none; min-height: 34px; padding: 4px 12px; border: 1px solid var(--rand); border-radius: 6px; background: none; color: var(--leise); font-size: .9rem; cursor: pointer; }
 .sb-formen button:hover { color: var(--text); }
 .sb-formen button[aria-pressed="true"] { border-color: var(--messing); color: var(--text); background: #1d1a14; }
 .sb-karte.hat-bild { padding-left: 62px; }
 .sb-karte img { position: absolute; left: 0; top: 0; width: 52px; height: 100%; object-fit: cover; }
 .sb-karte.ist-mitte.hat-bild { padding-left: 60px; }
-.sb-paarknoten { position: absolute; width: 210px; height: 34px; padding: 5px 12px; border: 0; border-left: 2px solid var(--messing); border-right: 2px solid var(--messing); background: #191611; font-size: .88rem; line-height: 24px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-paarknoten { position: absolute; width: 210px; height: 34px; padding: 5px 12px; border: 0; border-left: 2px solid var(--messing); border-right: 2px solid var(--messing); background: var(--paar); font-size: .88rem; line-height: 24px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button.sb-paarknoten { cursor: pointer; }
-button.sb-paarknoten:hover { background: #2a2419; }
+button.sb-paarknoten:hover { border-color: var(--akzent); }
 .sb-paarknoten.ist-gewaehlt { box-shadow: 0 0 0 1px var(--akzent); }
 
 .sb-baum svg.sb-faecher { pointer-events: auto; }
@@ -119,21 +139,59 @@ button.sb-paarknoten:hover { background: #2a2419; }
 .sb-sektor.ist-gewaehlt > path, .sb-sektor.ist-gewaehlt > circle, .sb-sektor:focus-visible > path, .sb-sektor:focus-visible > circle { stroke: var(--akzent); stroke-width: 2.5; stroke-dasharray: none; }
 .sb-sektor text { font-size: 13px; fill: var(--text); pointer-events: none; }
 .sb-sektor .ist-name { font-weight: 600; }
-.sb-sektor .ist-jahr { fill: #c3ccda; font-size: .9em; }
+.sb-sektor .ist-jahr { fill: var(--jahr); font-size: .9em; }
 
-.sb-baum line { stroke: #222b38; }
+.sb-baum line { stroke: var(--raster); }
 .sb-gen--jahre { height: 34px; }
 .sb-leben { position: absolute; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0; border: 0; background: none; white-space: nowrap; text-align: left; cursor: pointer; }
-.sb-balken { position: relative; flex: none; height: 14px; border-radius: 2px; background: #4a6379; }
+.sb-balken { position: relative; flex: none; height: 14px; border-radius: 2px; background: var(--balken); }
 .sb-leben.ist-mitte .sb-balken { background: var(--messing); }
 .sb-leben:hover .sb-balken { filter: brightness(1.2); }
 .sb-leben.ist-gewaehlt .sb-balken { outline: 2px solid var(--akzent); outline-offset: 2px; }
 .sb-leben.offen-rechts .sb-balken { -webkit-mask: linear-gradient(90deg, #000 40%, transparent); mask: linear-gradient(90deg, #000 40%, transparent); }
 .sb-leben.offen-links .sb-balken { -webkit-mask: linear-gradient(270deg, #000 40%, transparent); mask: linear-gradient(270deg, #000 40%, transparent); }
-.sb-leben em { position: absolute; top: -5px; width: 16px; font: normal 16px/24px system-ui, sans-serif; text-align: center; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.sb-leben em { position: absolute; top: -5px; width: 16px; font: normal 16px/24px system-ui, sans-serif; text-align: center; color: #fff; }
 .sb-lebenstext { font-size: .9rem; }
 .sb-lebenstext small { color: var(--leise); }
 .sb-leernotiz { position: absolute; left: 30px; top: 60px; max-width: 420px; color: var(--leise); }
+
+.ist-beweglich [data-knoten] { cursor: grab; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.sb-baum .wird-gezogen { z-index: 9; cursor: grabbing; box-shadow: 0 6px 22px #0007; }
+.sb-punkt { position: absolute; width: 26px; height: 26px; border: 1.5px solid var(--messing); border-radius: 50%; background: var(--paar); color: var(--text); font-size: 15px; line-height: 23px; text-align: center; }
+.sb-falt { position: absolute; z-index: 4; width: 18px; height: 18px; min-width: 0; min-height: 0 !important; padding: 0; border: 1px solid var(--messing); border-radius: 50%; background: var(--bg); color: var(--text); font: 700 12px/15px system-ui, sans-serif; opacity: 0; cursor: pointer; }
+.sb-falt.ist-zu, .sb-falt:focus-visible, .sb-rolle:hover .sb-falt { opacity: 1; }
+.sb-falt.ist-zu { background: var(--messing); color: var(--bg); }
+@media (hover: none) { .sb-falt { opacity: 1; width: 26px; height: 26px; margin: -4px; line-height: 23px; } }
+.sb-teilleiste { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 18px; background: #1d1a14; font-size: .92rem; }
+.sb-aussehen { position: relative; }
+.sb-aussehen summary { list-style: none; }
+.sb-aussehen summary::-webkit-details-marker { display: none; }
+.sb-aussehen > div { position: absolute; bottom: calc(100% + 6px); left: 0; width: 240px; padding: 4px 14px 14px; border: 1px solid var(--rand); border-radius: 8px; background: var(--hoch); }
+.sb-aussehen .sb-feld { margin-top: 10px; }
+.sb-aussehen .sb-feld select { max-width: none; }
+.sb-aussehen p { margin-top: 12px; font-size: .84rem; }
+.sb-exportbuehne { position: absolute; left: -200000px; top: 0; width: max-content; font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+.sb-exportbuehne .sb-gen { position: relative; background: none; }
+
+.sb-weg { opacity: .5; }
+.sb-baum .sb-weg.ist-gewaehlt { opacity: 1; stroke: var(--akzent); stroke-width: 2.5; }
+.sb-halt { position: absolute; width: 22px; height: 22px; min-height: 0 !important; padding: 0; border: 1px solid var(--messing); border-radius: 50%; background: var(--flaeche); color: var(--text); font-size: 13px; line-height: 19px; text-align: center; cursor: pointer; }
+.sb-halt.ist-gewaehlt { border-color: var(--akzent); box-shadow: 0 0 0 1px var(--akzent); }
+.sb-ortname { position: absolute; left: 20px; width: 160px; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sb-ahnenliste { padding: 16px 28px 0; }
+.sb-ahnenliste h3 { margin: 22px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--messing); font-size: 1.05rem; }
+.sb-ahnenliste h3:first-child { margin-top: 0; }
+.sb-ahnenliste button { display: grid; grid-template-columns: 58px 1fr; width: 100%; padding: 6px 0; border: 0; background: none; color: var(--text); text-align: left; line-height: 1.4; cursor: pointer; }
+.sb-ahnenliste button.ist-gewaehlt { background: var(--gewaehlt); }
+.sb-ahnenliste i { font: 700 .95rem/1.5 Cinzel, Georgia, serif; color: var(--messing); }
+.sb-ahnenliste b, .sb-ahnenliste span span, .sb-ahnenliste small { display: block; }
+.sb-ahnenliste small { color: var(--leise); }
+
+.sb-bezug { margin-top: 6px; }
+.sb-tipp { margin-top: 12px; padding: 9px 12px; border-left: 3px solid var(--akzent); background: #14202b; font-size: .92rem; }
+.sb-erkannt:not(:empty) { margin-top: 6px; font-size: .88rem; }
+#verwandtAntwort:not(:empty) { margin-top: 6px; }
 
 /* ---------- Medien ---------- */
 .sb-kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
@@ -239,7 +297,8 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-blatt { display: none; }
   .blatt-offen .sb-blatt { display: block; position: fixed; z-index: 40; inset: var(--kopf) 0 0; border: 0; }
   .sb-zu { display: inline-flex; }
-  .sb-formen { padding-inline: 12px; }
+  .sb-formen { padding-inline: 12px; flex-wrap: nowrap; }
+  .sb-werkzeug { right: 10px; flex-wrap: wrap; }
   .sb-medium { grid-template-columns: 1fr; gap: 14px; }
   .sb-medium__bild { min-height: 160px; }
   .sb-medium__bild img { max-height: 46dvh; }

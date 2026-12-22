@@ -15,7 +15,7 @@ Ein Stammbaum ist eine einzelne SQLite-3-Datei (`.sqlite`). Sie lässt sich auch
 | `frage` | offene Forschungsfragen je Person, `erledigt` = 0 oder 1, `hinweis` zum Suchort, `ergebnis` |
 | `medium` | Bilder und Dokumente: `daten` enthält die vollständige Datei, `vorschau` ein kleines JPEG, `quelle_id` die zugehörige Quelle |
 | `medium_person` | wer zu einem Medium gehört; `portraet` = 1 für das Bild im Stammbaum |
-| `info` | Einstellungen, z. B. `mittelpunkt` = ID der Ausgangsperson |
+| `info` | Einstellungen: `mittelpunkt` = ID der Ausgangsperson, `darstellung`, `aussehen` (JSON), `anordnung:<Darstellung>:<ID>` = von Hand verschobene Knoten (JSON, Versatz in Pixeln) |
 
 `nachname` ist der Geburtsname, der Ehename steht in `ehename`. Datumsangaben sind freier Text
 (`12.03.1784`, `um 1780`, `vor 1802`, `zwischen 1810 und 1815`, `12.03.1690 (julianisch)`).
@@ -36,3 +36,6 @@ JOIN person e ON e.id = elternteil_id;
 
 `vendor/` enthält [sql.js](https://github.com/sql-js/sql.js) 1.17.0 (MIT-Lizenz, siehe
 `vendor/sql.js-LICENSE.txt`).
+Für den PDF-Export kommen erst bei Bedarf hinzu: [pdf-lib](https://github.com/Hopding/pdf-lib) 1.17.1 und
+[@pdf-lib/fontkit](https://github.com/Hopding/fontkit) 1.1.1 (beide MIT-Lizenz) sowie die Schrift DejaVu Sans Condensed 2.37
+(siehe `vendor/DejaVu-LICENSE.txt`).
