@@ -8,7 +8,7 @@ const ARTTEXT = { taufe: "Taufe oder Geburt", heirat: "Heirat", tod: "Tod oder B
 
 export function assistent(k) {
   const { z, $, melden, geaendert, mitRueckweg } = k;
-  Object.assign(z, { assistent: "hinweise", hinweisart: "", mehrHinweise: {}, eintragstext: "", eintrag: null, letzteFrage: "" });
+  Object.assign(z, { assistent: "hinweise", hinweisart: "", mehrHinweise: {}, eintragstext: "", eintragsmedium: null, eintrag: null, letzteFrage: "" });
   let liste = [];
   let stand = null;
   let standMitte = null;
@@ -53,7 +53,7 @@ export function assistent(k) {
     const e = z.eintrag;
     return `<p>Füge die Abschrift eines Tauf-, Heirats- oder Sterbeeintrags ein. Ich erkenne Tag, Ort, Personen und Paten und gleiche sie mit deinem Stammbaum ab. Du prüfst, bevor etwas gespeichert wird.</p>
       <label class="sb-feld">Abschrift<textarea id="eintragstext" class="sb-abschrift" placeholder="Den 14. März 1842 ist dem Winzer …">${esc(z.eintragstext)}</textarea></label>
-      <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--haupt" data-assi="lesen">Auslesen</button><button class="sb-knopf" data-assi="beispieltext">Beispiel einsetzen</button></div>
+      <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--haupt" data-assi="lesen">Auslesen</button><button class="sb-knopf" data-assi="beispieltext">Beispiel einsetzen</button><button class="sb-knopf" data-reiter="lesepult">Scan danebenlegen</button></div>
       ${e ? `<form class="sb-eintrag" data-form="eintrag"><h3>Das habe ich erkannt</h3>${e.hinweise.map((h) => `<p class="sb-tipp">${esc(h)}</p>`).join("")}
         <div class="sb-paar"><label class="sb-feld">Art<select data-e="art">${Object.entries(ARTTEXT).map(([w, t]) => `<option value="${w}"${w === e.art ? " selected" : ""}>${t}</option>`).join("")}</select></label><label class="sb-feld">Ort<input data-e="ort" list="orte" value="${esc(e.ort)}" autocomplete="off"></label></div>
         <div class="sb-paar">${e.art === "heirat" ? "" : `<label class="sb-feld">Geboren<input data-e="geburt" value="${esc(e.geburt || "")}" autocomplete="off"></label>`}<label class="sb-feld">${{ taufe: "Getauft", heirat: "Getraut", tod: "Gestorben" }[e.art]}<input data-e="datum" value="${esc(e.datum || "")}" autocomplete="off"></label>${e.art === "tod" ? `<label class="sb-feld">Begraben<input data-e="begraebnis" value="${esc(e.begraebnis || "")}" autocomplete="off"></label>` : ""}</div>
@@ -68,9 +68,12 @@ export function assistent(k) {
         <div class="sb-knoepfe"><button class="sb-knopf sb-knopf--haupt">In den Stammbaum übernehmen</button><button type="button" class="sb-knopf" data-assi="verwerfen">Verwerfen</button></div></form>` : ""}`;
   }
   function lesen() {
+    if ($("#eintragstext").value !== z.eintragstext) z.eintragsmedium = null; // anderer Text als am Lesepult
     z.eintragstext = $("#eintragstext").value;
     if (z.eintragstext.trim().length < 12) { melden("Füge zuerst die Abschrift ein."); return; }
     z.eintrag = eintragLesen(z.baum, z.eintragstext);
+    const quelle = z.baum.quellen.get(z.baum.medien.get(z.eintragsmedium)?.quelle_id);
+    if (quelle) Object.assign(z.eintrag, { titel: quelle.titel, fundstelle: quelle.fundstelle });
     zeigen();
     $(".sb-eintrag").scrollIntoView({ block: "start" });
   }
@@ -97,6 +100,16 @@ export function assistent(k) {
     zeigenBald();
   }
   const zeigenBald = () => setTimeout(() => { if (z.ansicht === "assistent" && z.eintrag) { const da = document.activeElement?.dataset; const [feld, i] = [da?.e, da?.i]; zeigen(); if (feld) $(`[data-e="${feld}"]${i === undefined ? "" : `[data-i="${i}"]`}`)?.focus(); } }, 0);
+  /** Kam der Text vom Lesepult, gehört der Scan ab jetzt zur neuen Quelle und zur Hauptperson. */
+  function scanVerbinden(person) {
+    const m = z.eintragsmedium && z.baum.medien.get(z.eintragsmedium);
+    if (!m) return;
+    z.baum.mediumVerknuepfen(m.id, person);
+    if (m.quelle_id) return;
+    const quelle = z.baum.q("SELECT MAX(id) AS id FROM quelle WHERE person_id = ?", [person])[0].id;
+    z.baum.setzen("medium", m.id, "quelle_id", quelle);
+    for (const x of z.baum.metadaten("medium", m.id)) if (x.feld === "Abschrift") z.baum.loeschen("metadatum", x.id); // steht jetzt bei der Quelle
+  }
   function uebernehmen() {
     const e = z.eintrag;
     const haupt = e.leute.find((p) => ["kind", "mann", "frau", "tot"].includes(p.rolle));
@@ -104,8 +117,8 @@ export function assistent(k) {
     try {
       let id;
       const neu = e.leute.filter((p) => !p.person && (p.vorname || p.nachname)).length;
-      mitRueckweg(`Eintrag übernommen: ${mehrzahl(neu, "neue Person", "neue Personen")}, ${mehrzahl(e.leute.length - neu, "bekannte", "bekannte")}.`, () => { id = eintragUebernehmen(z.baum, e, { titel: e.titel || `${{ taufe: "Taufbuch", heirat: "Traubuch", tod: "Begräbnisbuch" }[e.art]}${e.ort ? ` ${e.ort.split(/[,(]/)[0].trim()}` : ""}`, fundstelle: e.fundstelle || "" }); });
-      Object.assign(z, { eintrag: null, eintragstext: "" });
+      mitRueckweg(`Eintrag übernommen: ${mehrzahl(neu, "neue Person", "neue Personen")}, ${mehrzahl(e.leute.length - neu, "bekannte", "bekannte")}.`, () => { id = eintragUebernehmen(z.baum, e, { titel: e.titel || `${{ taufe: "Taufbuch", heirat: "Traubuch", tod: "Begräbnisbuch" }[e.art]}${e.ort ? ` ${e.ort.split(/[,(]/)[0].trim()}` : ""}`, fundstelle: e.fundstelle || "" }); scanVerbinden(id); });
+      Object.assign(z, { eintrag: null, eintragstext: "", eintragsmedium: null });
       k.waehlen(id);
       zeigen();
     } catch (fehler) { melden(`Nicht übernommen: ${fehler.message}`); }
@@ -174,6 +187,7 @@ export function assistent(k) {
 
   return {
     zeigen,
+    auslesen(text, medium) { Object.assign(z, { assistent: "auslesen", eintragstext: text, eintragsmedium: medium, eintrag: null }); k.reiterWaehlen("assistent"); lesen(); },
     /** Die wichtigsten Schritte für den Überblick. */
     schritte() {
       const h = rechnen().filter((x) => x.gewicht >= 2).slice(0, 2);

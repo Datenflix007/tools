@@ -10,6 +10,8 @@ import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstan
 import { lesansicht } from "./lesen.js";
 import { werkstatt } from "./werkstatt.js";
 import { assistent } from "./assistent.js";
+import { lesepult } from "./lesepult.js";
+import { fassungen } from "./fassungen.js";
 import { uebernehmen } from "./zusammen.js";
 import { esc, langname, vollname, lebenszeit, mehrzahl, kuerzen as textKuerzen } from "./text.js";
 
@@ -254,8 +256,10 @@ async function speichern(neuerOrt = false) {
   document.activeElement?.blur?.(); // laufende Eingabe übernehmen
   speichertGerade = true;
   try {
+    const warProbe = z.probe;
     let handle = neuerOrt ? null : z.handle;
     if (!handle && window.showSaveFilePicker) handle = await showSaveFilePicker({ suggestedName: z.name, types: DATEITYP });
+    const bytes = z.baum.bytes();
     if (handle) {
       if (handle === z.handle && z.stand) {
         const aktuell = await handle.getFile().catch(() => null);
@@ -271,13 +275,13 @@ async function speichern(neuerOrt = false) {
         throw new Error("Der Browser darf nicht in die Datei schreiben. Nutze „Speichern unter“ im Menü.");
       }
       const strom = await handle.createWritable();
-      await strom.write(z.baum.bytes());
+      await strom.write(bytes);
       await strom.close();
       const datei = await handle.getFile();
       Object.assign(z, { handle, name: datei.name, stand: datei.lastModified });
       merker.setzen("letzte", { name: datei.name, handle });
     } else {
-      herunterladen(z.baum.bytes(), z.name, "application/vnd.sqlite3");
+      herunterladen(bytes, z.name, "application/vnd.sqlite3");
       melden(`„${z.name}“ wurde heruntergeladen. Öffne beim nächsten Mal diese Fassung.`);
     }
     clearTimeout(entwurfsUhr);
@@ -286,6 +290,7 @@ async function speichern(neuerOrt = false) {
     z.offen = false;
     z.gespeichertUm = new Date();
     zeigeStand();
+    if (!warProbe) archiv.nachSpeichern(bytes, !handle);
   } catch (fehler) {
     if (fehler.name !== "AbortError") melden(`Nicht gespeichert: ${fehler.message}`);
   } finally {
@@ -399,6 +404,7 @@ const REITER = {
   quellen: ["Quellen", "M4 5c3-1.500 6-1 8 1 2-2 5-2.500 8-1v14c-3-1.500-6-1-8 1-2-2-5-2.500-8-1zM12 6v14"],
   artikel: ["Artikel", "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"],
   medien: ["Medien", "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.010"],
+  lesepult: ["Lesepult", "M3 4h8v13H3zM5.500 7.500h3M5.500 10.500h3M14 6h7M14 10h7M14 14h4M5 21l3-4M9 21l-1-4"],
   assistent: ["Assistent", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.700.600 1 1.300 1 2.100h5c0-.800.300-1.500 1-2.100A6 6 0 0 0 12 3z"],
   weiter: ["Forschen", "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21"],
   abfragen: ["Abfragen", "M4 5h16M7 11h10M10 17h4"],
@@ -426,6 +432,7 @@ function zeigeWerk() {
           <button data-tun="thema">Hell oder dunkel umschalten</button>
           <button data-tun="thema-system">Hell oder dunkel wie im System</button>
           <button data-tun="immer-bearbeiten">Personen immer zum Bearbeiten öffnen<small id="immerStand"></small></button>
+          <button data-tun="fassungen">Frühere Fassungen<small>Kopien beim Speichern, nur in diesem Browser</small></button>
           <button data-tun="oeffnen">Andere Datei öffnen</button>
           <button data-tun="schliessen">Stammbaum schließen</button>
         </div></details>
@@ -453,12 +460,14 @@ function zeigeStand() {
 }
 
 function zeigeAnsicht({ zentrieren = false } = {}) {
+  $(".sb-werk")?.setAttribute("data-ansicht", z.ansicht);
   document.querySelectorAll("[data-reiter]").forEach((k) => k.setAttribute("aria-pressed", String(k.dataset.reiter === z.ansicht)));
   if (z.ansicht === "baum") zeigeBaum(zentrieren);
   else if (z.ansicht === "medien") zeigeMedien();
   else if (z.ansicht === "artikel") zeigeArtikel();
   else if (z.ansicht === "personen") zeigePersonen();
   else if (z.ansicht === "assistent") helfer.zeigen();
+  else if (z.ansicht === "lesepult") pult.zeigen();
   else if (werk.ansichten[z.ansicht]) werk.ansichten[z.ansicht]();
   else if (z.ansicht === "ueberblick") zeigeUeberblick();
   else if (z.ansicht === "ereignisse") zeigeEreignisse();
@@ -911,6 +920,7 @@ function vorschau() {
 let textUhr;
 /** Übernimmt den Text beim Tippen, damit auch ein Absturz nichts kostet. */
 function textMerken() {
+  pult.sichern();
   clearTimeout(textUhr);
   const feld = $("#artikeltext");
   const a = feld && z.baum?.artikel.get(Number(feld.dataset.id));
@@ -1281,7 +1291,7 @@ function mediumZeigen(id) {
       ${m.personen.map((p) => `<div class="sb-zeile"><span>${esc(vollname(person(p)))}</span><span>${m.hat_vorschau ? `<button class="sb-loesen" data-portraet="${p}">${z.baum.portraetVon.get(p) === id ? "Porträt entfernen" : "Als Porträt"}</button>` : ""}${m.personen.length > 1 ? `<button class="sb-loesen" data-ab="${p}">Entfernen</button>` : ""}</span></div>`).join("")}
       ${andere.length ? `<label class="sb-feld">Weitere Person zuordnen<input data-m="person" list="medienpersonen" autocomplete="off" placeholder="Namen eintippen und auswählen"></label><datalist id="medienpersonen">${andere.slice(0, 3000).map((p) => `<option value="${esc(listenname(p))}">`).join("")}</datalist>` : ""}
       <p class="sb-feld" style="margin-top:14px;color:var(--leise)">Metadaten</p>${metablock("medium", id)}
-      <div class="sb-dialog__fuss"><button class="sb-knopf sb-knopf--gefahr" data-mtun="weg">Löschen</button>${m.typ === "application/pdf" ? '<button class="sb-knopf" data-mtun="ansehen">In neuem Tab öffnen</button>' : ""}<button class="sb-knopf" data-mtun="laden">Herunterladen</button><button class="sb-knopf sb-knopf--haupt" data-mtun="zu">Fertig</button></div>
+      <div class="sb-dialog__fuss"><button class="sb-knopf sb-knopf--gefahr" data-mtun="weg">Löschen</button>${bild || m.typ === "application/pdf" ? '<button class="sb-knopf" data-mtun="lesen">Am Lesepult abschreiben</button>' : ""}${m.typ === "application/pdf" ? '<button class="sb-knopf" data-mtun="ansehen">In neuem Tab öffnen</button>' : ""}<button class="sb-knopf" data-mtun="laden">Herunterladen</button><button class="sb-knopf sb-knopf--haupt" data-mtun="zu">Fertig</button></div>
     </div></div>`;
   dialog.onclose = null;
   if (!dialog.open) dialog.showModal();
@@ -1327,6 +1337,7 @@ dialog.addEventListener("click", (ereignis) => {
   else if (d.ab) { z.baum.mediumLoesen(id, Number(d.ab)); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.mtun === "zu") dialog.close();
   else if (d.mtun === "laden") herunterladen(z.baum.mediumBytes(id), m.dateiname, "application/octet-stream");
+  else if (d.mtun === "lesen") { dialog.close(); pult.oeffnen(id); }
   else if (d.mtun === "ansehen") {
     const adresse = URL.createObjectURL(new Blob([z.baum.mediumBytes(id)], { type: "application/pdf" }));
     window.open(adresse, "_blank", "noopener");
@@ -1827,13 +1838,23 @@ Object.assign(hilfen, {
   verbindungZeigen: (a, b) => { Object.assign(z, { teil: a === z.mitte ? null : a, ziel: b, form: "verbindung", zoom: 1 }); sucheSchliessen(); reiterWaehlen("baum"); lesbarEinpassen(); }
 });
 const helfer = assistent(hilfen);
+Object.assign(hilfen, {
+  merker, groesse, auslesen: (text, medium) => helfer.auslesen(text, medium),
+  dateiadresse: (id) => { const m = z.baum.medien.get(id), s = `datei${id}`; if (!adressen.has(s)) adressen.set(s, URL.createObjectURL(new Blob([z.baum.mediumBytes(id)], { type: m.typ === "application/pdf" ? m.typ : "application/octet-stream" }))); return adressen.get(s); },
+  fassungOeffnen: async (bytes, name) => {
+    if (!(await darfErsetzen())) return;
+    try { baumEinsetzen(new Stammbaum(await sqlBereit(), bytes), { name, offen: true }); melden("Die frühere Fassung ist geöffnet. Deine bisherige Datei bleibt unverändert, bis du etwas speicherst."); } catch (fehler) { melden(fehler.message); }
+  }
+});
+const pult = lesepult(hilfen);
+const archiv = fassungen(hilfen);
 
 const AKTIONEN = {
   bearbeiten: () => { z.bearbeiten = true; zeigeBlatt(); $("#blatt input")?.focus({ preventScroll: true }); },
   fertig: () => { document.activeElement?.blur?.(); z.bearbeiten = false; zeigeBlatt(); },
   zurueckblaettern: () => blaettern(-1), vorblaettern: () => blaettern(1),
   merken: () => { const l = lesezeichen(); z.baum.setInfo("lesezeichen", JSON.stringify(l.includes(z.gewaehlt) ? l.filter((id) => id !== z.gewaehlt) : [...l, z.gewaehlt])); geaendert({ blatt: true }); },
-  online: () => werk.onlineSuchen(), "bericht-person": () => werk.berichtErstellen(),
+  fassungen: () => archiv.zeigen(), online: () => werk.onlineSuchen(), "bericht-person": () => werk.berichtErstellen(),
   "thema-system": () => { themaSetzen(null); merken("stammbaum-thema", ""); },
   "immer-bearbeiten": () => { const an = !immerBearbeiten(); merken("stammbaum-bearbeiten", an ? "immer" : ""); z.bearbeiten = an; zeigeBlatt(); melden(an ? "Personen öffnen sich jetzt immer zum Bearbeiten." : "Personen öffnen sich jetzt in der Leseansicht."); },
   rueckgaengig: () => zurueckOderVor("rueckgaengig"), wiederholen: () => zurueckOderVor("wiederholen"), thema: themaWechseln,
@@ -1906,6 +1927,7 @@ app.addEventListener("click", (ereignis) => {
   if (werk.klick(d)) return;
   if (d.assi || d.beispielfrage) { if (ziel.closest("#treffer")) sucheSchliessen(); }
   if (helfer.klick(d)) return;
+  if (pult.klick(d, ziel)) return;
   if (d.tun) AKTIONEN[d.tun]();
   else if (d.format) textwerkzeug(d.format);
   else if (d.biographie) biographieSchreiben(Number(d.biographie));
@@ -2022,7 +2044,7 @@ app.addEventListener("submit", (ereignis) => {
 });
 
 app.addEventListener("input", (ereignis) => {
-  if (z.baum && werk.eingabe(ereignis.target)) return;
+  if (z.baum && (werk.eingabe(ereignis.target) || pult.eingabe(ereignis.target))) return;
   if (ereignis.target.id === "artikeltext") { vorschau(); clearTimeout(textUhr); textUhr = setTimeout(textMerken, 600); return; }
   if (ereignis.target.id !== "suche") return;
   const worte = ereignis.target.value.toLowerCase().split(/\s+/).filter(Boolean);
