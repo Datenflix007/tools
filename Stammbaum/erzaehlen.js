@@ -1,21 +1,23 @@
-/* Bereich „Erzählen“: Chronik, Vorführung, Wanderungskarte, Interview, Wandposter und Familien-Webseite. */
-import { EREIGNISSE, entwurf, klartext } from "./artikel.js";
+/* Bereich „Erzählen“: Chronik, Vorführung, Wanderungskarte, Interview, Quiz, Kalender, Wandposter, Namensschilder und Familien-Webseite. */
+import { EREIGNISSE, kurztext } from "./artikel.js";
 import { vorfahrenAbstand } from "./fragen.js";
 import { verwandtschaft } from "./klug.js";
 import { jahr } from "./daten.js";
 import { webseiteBauen } from "./webseite.js";
 import { wanderung } from "./wanderung.js";
 import { poster } from "./poster.js";
+import { quiz } from "./quiz.js";
+import { familienkalender, namensschilder } from "./fest.js";
 import { interview } from "./interview.js";
 import { esc, langname, mehrzahl, vollname } from "./text.js";
 
-const TEILE = { chronik: "Chronik", vorfuehren: "Vorführen", wanderung: "Wanderung", interview: "Interview", poster: "Wandposter", webseite: "Familien-Webseite" };
+const TEILE = { chronik: "Chronik", vorfuehren: "Vorführen", wanderung: "Wanderung", interview: "Interview", quiz: "Quiz", kalender: "Kalender", poster: "Wandposter", schilder: "Namensschilder", webseite: "Familien-Webseite" };
 
 export function erzaehlen(k) {
   const { z, $, melden } = k;
   Object.assign(z, { erzaehlteil: "chronik", chronikwer: "ahnen", chronikwelt: true, folien: null, folie: 0, folienwahl: "alle", folientiefe: 4, wanderblick: "nah", wandermehr: false });
   k.auffrischen = () => { if (z.ansicht === "erzaehlen") zeigen(); };
-  const teile = { wanderung: wanderung(k), poster: poster(k), interview: interview(k) };
+  const teile = { wanderung: wanderung(k), poster: poster(k), interview: interview(k), quiz: quiz(k), kalender: familienkalender(k), schilder: namensschilder(k) };
   const knopf = (id) => `<button class="sb-link" data-person="${id}">${esc(vollname(k.person(id)))}</button>`;
 
   /** Alle datierten Ereignisse der gewählten Personen, nach Jahren. */
@@ -68,14 +70,9 @@ export function erzaehlen(k) {
     const b = z.baum, p = k.person(f.id);
     const m = b.portraetVon.get(f.id);
     const bild = m && (k.bildadresse(m, "daten") || k.bildadresse(m, "vorschau"));
-    const bio = [...b.artikel.values()].find((a) => a.person_id === f.id && a.text.trim());
-    const text = klartext(b, (bio ? bio.text : entwurf(b, f.id)).split(/\n\n(?:Weitere Stationen|## )/)[0]).replace(/\*\*/g, "").split(/\n+/).filter((t) => t.trim()).join(" ");
-    const saetze = text.match(/[^.!?]+(?:\d{1,2}\.\s[^.!?]+)*[.!?]+/g) || [text];
-    let kurz = "";
-    for (const s of saetze) { if (kurz.length + s.length > 420 && kurz) break; kurz += s; }
     const v = f.id === z.mitte ? null : verwandtschaft(b, z.mitte, f.id);
     const orte = [p.geburt_ort, p.tod_ort].filter(Boolean).filter((o, i, a) => a.indexOf(o) === i);
-    return `<div class="sb-folie${bild ? " mit-bild" : ""}">${bild ? `<img src="${bild}" alt="">` : ""}<div><p class="sb-folienbezug">${v ? esc(v.wort) : f.id === z.mitte ? "Hier beginnt die Reise" : ""}</p><h2>${esc(langname(p))}</h2><p class="sb-folienjahre">${[b.geburtsjahr(f.id) || "?", p.tod_datum || p.verstorben ? b.todesjahr(f.id) || "?" : ""].filter(Boolean).join(" bis ")}</p><p class="sb-folientext">${esc(kurz.trim())}</p><p class="sb-folienort">${[p.beruf, ...orte].filter(Boolean).map(esc).join(", ")}</p></div></div>`;
+    return `<div class="sb-folie${bild ? " mit-bild" : ""}">${bild ? `<img src="${bild}" alt="">` : ""}<div><p class="sb-folienbezug">${v ? esc(v.wort) : f.id === z.mitte ? "Hier beginnt die Reise" : ""}</p><h2>${esc(langname(p))}</h2><p class="sb-folienjahre">${[b.geburtsjahr(f.id) || "?", p.tod_datum || p.verstorben ? b.todesjahr(f.id) || "?" : ""].filter(Boolean).join(" bis ")}</p><p class="sb-folientext">${esc(kurztext(b, f.id, 420))}</p><p class="sb-folienort">${[p.beruf, ...orte].filter(Boolean).map(esc).join(", ")}</p></div></div>`;
   }
   let laeuft = 0;
   function anhalten() { clearInterval(laeuft); laeuft = 0; const b = $("#vorfuehrung [data-folie=lauf]"); if (b) b.textContent = "Selbst laufen lassen"; }
@@ -146,9 +143,10 @@ export function erzaehlen(k) {
     /** Andere Person gewählt: nur neu zeichnen, wenn der Bereich davon abhängt. */
     gewaehlt() { if (z.erzaehlteil === "interview" ? !teile.interview.laeuft() : z.erzaehlteil === "chronik" && z.chronikwer === "person") zeigen(); },
     eingabe(f) { return (f.id === "wanderjahr" && teile.wanderung.feld(f)) || (f.id === "inotiz" && teile.interview.feld(f)); },
-    klick(d) { if (d.erzaehlteil) { z.erzaehlteil = d.erzaehlteil; zeigen(); $(".sb-liste").scrollTop = 0; } else if (d.erzaehl) starten(); else if (d.wander) { if (teile.wanderung.klick(d) === "neu") zeigen(); } else if (d.posterpdf) teile.poster.klick(d); else if (d.interview) teile.interview.klick(d).catch((fehler) => { console.error(fehler); melden(`Das hat nicht geklappt: ${fehler.message}`); }); else return false; return true; },
+    klick(d) { if (d.erzaehlteil) { z.erzaehlteil = d.erzaehlteil; zeigen(); $(".sb-liste").scrollTop = 0; } else if (d.erzaehl) starten(); else if (d.wander) { if (teile.wanderung.klick(d) === "neu") zeigen(); } else if (d.quiz) teile.quiz.klick(d); else if (d.festpdf) teile[d.festpdf].klick(d); else if (d.posterpdf) teile.poster.klick(d); else if (d.interview) teile.interview.klick(d).catch((fehler) => { console.error(fehler); melden(`Das hat nicht geklappt: ${fehler.message}`); }); else return false; return true; },
     geaendertesFeld(f) { if (z.ansicht === "erzaehlen" && teile[z.erzaehlteil]?.feld(f)) return true; if (!["chronikwer", "chronikwelt", "folienwahl", "folientiefe"].includes(f.id)) return false; z[f.id] = f.type === "checkbox" ? f.checked : f.id === "folientiefe" ? Number(f.value) : f.value; zeigen(); return true; },
     async absenden(form) {
+      if (form.dataset.form === "quiz") { teile.quiz.absenden(form); return; }
       const w = Object.fromEntries(new FormData(form));
       melden("Die Webseite wird erstellt …");
       await new Promise((ok) => setTimeout(ok, 30));

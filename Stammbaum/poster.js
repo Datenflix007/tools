@@ -13,13 +13,15 @@ export const POSTERSTILE = {
 const MM = 72 / 25.4;
 
 let stift;
-const messen = (text, groesse, fett) => { stift ??= document.createElement("canvas").getContext("2d"); stift.font = fett ? '700 100px "Alegreya"' : '400 100px "Alegreya Sans"'; return (stift.measureText(text).width * groesse) / 100; };
-const kuerzen = (text, breite, g, fett) => { if (messen(text, g, fett) <= breite) return text; let t = text; while (t.length > 1 && messen(`${t}…`, g, fett) > breite) t = t.slice(0, -1); return `${t.trim()}…`; };
-function umbrechen(text, breite, g, fett) {
+export const messen = (text, groesse, fett) => { stift ??= document.createElement("canvas").getContext("2d"); stift.font = fett ? '700 100px "Alegreya"' : '400 100px "Alegreya Sans"'; return (stift.measureText(text).width * groesse) / 100; };
+export const kuerzen = (text, breite, g, fett) => { if (messen(text, g, fett) <= breite) return text; let t = text; while (t.length > 1 && messen(`${t}…`, g, fett) > breite) t = t.slice(0, -1); return `${t.trim()}…`; };
+export function umbrechen(text, breite, g, fett) {
   const zeilen = [];
   for (const wort of text.split(" ")) { const z = zeilen[zeilen.length - 1]; if (z !== undefined && messen(`${z} ${wort}`, g, fett) <= breite) zeilen[zeilen.length - 1] = `${z} ${wort}`; else zeilen.push(wort); }
   return zeilen;
 }
+
+export const schriftenLaden = () => Promise.all([document.fonts.load('700 20px "Alegreya"', "Aäß"), document.fonts.load('400 20px "Alegreya Sans"', "Aäß")]).catch(() => { /* dann mit Ersatzschrift */ });
 
 export function posterPlan(baum, { mitte, tiefe, format, stil, titel, unter, bilder, diskret }) {
   const [, B, H] = FORMATE[format];
@@ -187,7 +189,8 @@ export function blattzahl({ B, H }) {
   return gut;
 }
 
-export async function posterPdf(baum, plan, { titel, blaetter, laden, holen }) {
+/** Ein Plan oder mehrere (dann je Plan eine Seite); `blaetter` verteilt den ersten auf A4. */
+export async function posterPdf(baum, plaene, { titel, blaetter, laden, holen }) {
   await laden();
   const { PDFDocument, rgb, pushGraphicsState, popGraphicsState } = window.PDFLib;
   const farbe = (h) => rgb(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
@@ -199,21 +202,24 @@ export async function posterPdf(baum, plan, { titel, blaetter, laden, holen }) {
   doc.setLanguage("de-DE");
   const schrift = { true: await doc.embedFont(fett, { subset: true }), false: await doc.embedFont(normal, { subset: true }) };
   const vorrat = { true: new Set(schrift.true.getCharacterSet()), false: new Set(schrift.false.getCharacterSet()) };
-  const { B, H } = plan;
-  const s = doc.addPage([B * MM, H * MM]);
   const bilder = new Map();
-  for (const t of plan.teile) if (t.t === "b" && !bilder.has(t.id)) { const bytes = await quadrat(baum, t.id, Math.round(Math.min(1600, t.b * 11.8))); if (bytes) bilder.set(t.id, await doc.embedJpg(bytes)); }
-  for (const t of plan.teile) {
-    if (t.t === "r") s.drawRectangle({ x: t.x * MM, y: (H - t.y - t.h) * MM, width: t.b * MM, height: t.h * MM, color: farbe(t.f) });
-    else if (t.t === "p") s.drawSvgPath(`M${t.d[0].map((v) => v * MM).join(" ")}C${t.d.slice(1).flat().map((v) => v * MM).join(" ")}`, { x: 0, y: H * MM, borderColor: farbe(t.f), borderWidth: t.w * MM });
-    else if (t.t === "b") { if (bilder.has(t.id)) s.drawImage(bilder.get(t.id), { x: t.x * MM, y: (H - t.y - t.b) * MM, width: t.b * MM, height: t.b * MM }); }
-    else {
-      const font = schrift[t.fett], text = [...t.text].map((q) => (vorrat[t.fett].has(q.codePointAt(0)) ? q : "?")).join("");
-      const w = font.widthOfTextAtSize(text, t.g * MM);
-      s.drawText(text, { x: t.x * MM - (t.anker === "middle" ? w / 2 : t.anker === "end" ? w : 0), y: (H - t.y) * MM, size: t.g * MM, font, color: farbe(t.farbe) });
+  const plan = [plaene].flat()[0];
+  for (const { B, H, teile } of [plaene].flat()) {
+    const s = doc.addPage([B * MM, H * MM]);
+    for (const t of teile) if (t.t === "b" && !bilder.has(t.id)) { const bytes = await quadrat(baum, t.id, Math.round(Math.min(1600, t.b * 11.8))); if (bytes) bilder.set(t.id, await doc.embedJpg(bytes)); }
+    for (const t of teile) {
+      if (t.t === "r") s.drawRectangle({ x: t.x * MM, y: (H - t.y - t.h) * MM, width: t.b * MM, height: t.h * MM, color: farbe(t.f) });
+      else if (t.t === "p") s.drawSvgPath(`M${t.d[0].map((v) => v * MM).join(" ")}C${t.d.slice(1).flat().map((v) => v * MM).join(" ")}`, { x: 0, y: H * MM, borderColor: farbe(t.f), borderWidth: t.w * MM });
+      else if (t.t === "b") { if (bilder.has(t.id)) s.drawImage(bilder.get(t.id), { x: t.x * MM, y: (H - t.y - t.b) * MM, width: t.b * MM, height: t.b * MM }); }
+      else {
+        const font = schrift[t.fett], text = [...t.text].map((q) => (vorrat[t.fett].has(q.codePointAt(0)) ? q : "?")).join("");
+        const w = font.widthOfTextAtSize(text, t.g * MM);
+        s.drawText(text, { x: t.x * MM - (t.anker === "middle" ? w / 2 : t.anker === "end" ? w : 0), y: (H - t.y) * MM, size: t.g * MM, font, color: farbe(t.farbe) });
+      }
     }
   }
   if (!blaetter) return doc.save();
+  const { B, H } = plan;
 
   const quelle = await PDFDocument.load(await doc.save());
   const ziel = await PDFDocument.create();
@@ -252,7 +258,7 @@ export function poster(k) {
   async function vorschau() {
     const el = $("#postervorschau");
     if (!el) return;
-    try { await Promise.all([document.fonts.load('700 20px "Alegreya"', "Aäß"), document.fonts.load('400 20px "Alegreya Sans"', "Aäß")]); } catch { /* dann mit Ersatzschrift */ }
+    await schriftenLaden();
     if (!el.isConnected) return;
     plan = posterPlan(z.baum, werte());
     el.innerHTML = posterSvg(plan, (id) => k.bildadresse(id, "vorschau"));

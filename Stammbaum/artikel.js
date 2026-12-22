@@ -224,3 +224,12 @@ export function familienbuch(baum, { titel, meta, folge, liste, bild, portraet }
 
 export const kurzfassung = (baum, a, laenge = 180) => { const t = klartext(baum, a.text).replace(/\s+/g, " "); return t.length > laenge ? `${t.slice(0, laenge).replace(/\s\S*$/, "")} …` : t; };
 export const personZeile = (p) => [langname(p), lebenszeit(p)].filter(Boolean).join(", ");
+
+/** Kurzfassung in ganzen Sätzen: aus der Biographie, sonst aus den eingetragenen Daten. */
+export function kurztext(baum, id, laenge) {
+  const bio = [...baum.artikel.values()].find((a) => a.person_id === id && a.text.trim());
+  const text = klartext(baum, (bio ? bio.text : entwurf(baum, id)).split(/\n\n(?:Weitere Stationen|## )/)[0]).replace(/\*\*/g, "").split(/\n+/).filter((t) => t.trim()).join(" ");
+  let kurz = "";
+  for (const s of text.match(/[^.!?]+(?:\d{1,2}\.\s[^.!?]+)*[.!?]+/g) || [text]) { if (kurz.length + s.length > laenge && kurz) break; kurz += s; }
+  return kurz.trim();
+}

@@ -854,7 +854,7 @@ const BEFEHLE = [
   ["Hell oder dunkel umschalten", () => themaWechseln(), "Aussehen"], ["Angaben zum Stammbaum", () => stammdatenBearbeiten(), "Datei"], ["Diese Person bearbeiten", () => AKTIONEN.bearbeiten(), "Bearbeiten"], ["Diese Person online suchen", () => werk.onlineSuchen(), "Forschen"],
   ...[["datum", "Datum umrechnen"], ["alter", "Geburtstag aus dem Alter"], ["feste", "Festtage und Sonntage"], ["glossar", "Glossar"], ["berichte", "Berichte"], ["verwandte", "Alle Verwandten"], ["austausch", "Zweiten Stammbaum dazuholen"]].map(([w, t]) => [t, () => { z.werkzeug = w; reiterWaehlen("werkzeuge"); }, "Werkzeuge"]),
   ...[["hinweise", "Hinweise prüfen"], ["archiv", "Archivbesuch planen"], ["auslesen", "Kirchenbucheintrag auslesen"], ["fragen", "Frage stellen"]].map(([w, t]) => [t, () => { z.assistent = w; reiterWaehlen("assistent"); }, "Assistent"]),
-  ["Vorführung für die Familie", () => { z.erzaehlteil = "vorfuehren"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ...[["wanderung", "Wanderungskarte der Vorfahren"], ["interview", "Interview aufnehmen"], ["poster", "Wandposter gestalten"]].map(([w, t]) => [t, () => { z.erzaehlteil = w; reiterWaehlen("erzaehlen"); }, "Erzählen"]), ["Familien-Webseite erstellen", () => { z.erzaehlteil = "webseite"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ["Stammbäume vergleichen", () => reiterWaehlen("vergleich"), "Werkzeuge"], ["Kopie mit Passwort", () => tresorErstellen(), "Datei"]
+  ["Vorführung für die Familie", () => { z.erzaehlteil = "vorfuehren"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ...[["wanderung", "Wanderungskarte der Vorfahren"], ["interview", "Interview aufnehmen"], ["poster", "Wandposter gestalten"], ["quiz", "Familienquiz spielen"], ["kalender", "Familienkalender drucken"], ["schilder", "Namensschilder fürs Familientreffen"]].map(([w, t]) => [t, () => { z.erzaehlteil = w; reiterWaehlen("erzaehlen"); }, "Erzählen"]), ["Familien-Webseite erstellen", () => { z.erzaehlteil = "webseite"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ["Stammbäume vergleichen", () => reiterWaehlen("vergleich"), "Werkzeuge"], ["Kopie mit Passwort", () => tresorErstellen(), "Datei"]
 ];
 
 function reiterWaehlen(k) {
@@ -2117,7 +2117,7 @@ app.addEventListener("change", (ereignis) => {
 });
 
 app.addEventListener("submit", (ereignis) => {
-  if (ereignis.target.dataset.form === "webseite") { ereignis.preventDefault(); erzaehler.absenden(ereignis.target); return; }
+  if (["webseite", "quiz"].includes(ereignis.target.dataset.form)) { ereignis.preventDefault(); erzaehler.absenden(ereignis.target); return; }
   if (ereignis.target.dataset.form === "abgleich") { ereignis.preventDefault(); vergleicher.absenden(ereignis.target); return; }
   if (["frage-stellen", "eintrag"].includes(ereignis.target.dataset.form)) { ereignis.preventDefault(); helfer.absenden(ereignis.target); return; }
   if (ereignis.target.dataset.form === "beteiligen") {

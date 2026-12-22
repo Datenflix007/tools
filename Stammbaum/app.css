@@ -549,6 +549,17 @@ sup + sup::before { content: ", "; }
 .sb-posterwahl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 18px; max-width: 900px; }
 .sb-postervorschau { max-width: 980px; margin-top: 18px; }
 .sb-postervorschau svg { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px var(--rand); }
+.sb-kalendervorschau { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; max-width: 1100px; margin-top: 20px; }
+.sb-kalendervorschau svg { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px var(--rand); }
+.sb-quizbild { display: block; max-width: 100%; max-height: 38dvh; margin-top: 14px; border-radius: 4px; }
+.sb-antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.sb-quizantwort { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 58px; padding: 14px 18px; border: 1px solid var(--rand); border-radius: 6px; background: var(--flaeche); color: var(--text); font-size: 1.08rem; text-align: left; cursor: pointer; }
+.sb-quizantwort:hover:enabled { border-color: var(--akzent); }
+.sb-quizantwort span { flex: none; font-size: .86rem; font-weight: 700; }
+.sb-quizantwort.ist-richtig { border-color: var(--akzent); background: var(--tipp); font-weight: 700; }
+.sb-quizantwort.ist-falsch { border-color: var(--warn); background: var(--warnfeld); }
+.sb-quizantwort.ist-aus { opacity: .6; }
+.sb-rang { margin: 0 0 18px; padding-left: 1.4em; font-size: 1.1rem; line-height: 1.8; }
 .sb-abgleich li { display: flex; gap: 12px; align-items: baseline; }
 .sb-abgleich input { flex: none; width: 18px; height: 18px; accent-color: var(--akzent); }
 .sb-abgleich select { flex: none; min-height: 36px; padding: 3px 8px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); }
@@ -716,6 +727,7 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-leiste { padding-inline: 14px; }
 }
 @media (max-width: 960px) {
+  .sb-antworten { grid-template-columns: 1fr; }
   .sb-aufnahmeleiste { bottom: 84px; }
   .sb-interview { padding: 16px; }
   .sb-landkarte--wander { height: 46dvh; }
