@@ -28,13 +28,19 @@ export function werkstatt(k) {
     return r && { b: r[0], l: r[1], eigen: false };
   };
 
-  function zeigeOrte() {
+  /** Alle Orte mit ihren Erwähnungen und ihrer Lage, meistgenannte zuerst. */
+  function orteSammeln() {
     const alle = ortsverzeichnis(z.baum);
     for (const o of z.baum.orte.keys()) if (!alle.has(o)) alle.set(o, []);
     if (z.ort && !alle.has(z.ort)) z.ort = null;
-    const jahre = [...alle.values()].flat().map((x) => jahr(x.datum)).filter(Boolean);
-    const [von, bis] = jahre.length ? [jahre.reduce((a, b) => Math.min(a, b)), jahre.reduce((a, b) => Math.max(a, b))] : [0, 0];
     z.orteDaten = [...alle].map(([name, l]) => ({ name, l, personen: new Set(l.map((x) => x.person)).size, lage: lage(name) })).sort((a, b) => b.personen - a.personen || a.name.localeCompare(b.name, "de"));
+    return z.orteDaten;
+  }
+
+  function zeigeOrte() {
+    orteSammeln();
+    const jahre = z.orteDaten.flatMap((o) => o.l).map((x) => jahr(x.datum)).filter(Boolean);
+    const [von, bis] = jahre.length ? [jahre.reduce((a, b) => Math.min(a, b)), jahre.reduce((a, b) => Math.max(a, b))] : [0, 0];
     const ohne = z.orteDaten.filter((o) => !o.lage).length;
     const o = z.ort && z.orteDaten.find((x) => x.name === z.ort);
     const eigen = o && z.baum.orte.get(o.name);
@@ -57,22 +63,31 @@ export function werkstatt(k) {
     zeichneKarte();
   }
 
-  function kartePassend() {
+  /**
+   * Ausschnitt, der die Orte zeigt. Ohne `alle` entscheiden die meistgenannten Orte,
+   * damit einzelne weit entfernte Orte die Heimatgegend nicht zu einem Punkt schrumpfen lassen.
+   */
+  function ausschnitt(el, { alle = false } = {}) {
     const punkte = (z.orteDaten || []).filter((o) => o.lage && o.personen).map((o) => ({ n: o.personen, p: nachWelt(o.lage.b, o.lage.l) }));
-    const el = $("#karte");
     const [B, H] = [el?.clientWidth || 800, el?.clientHeight || 420];
-    if (!punkte.length) { const [x, y] = nachWelt(51, 11); z.karte = { x, y, s: 256 * 2 ** 6 }; return; }
-    // Einzelne weit entfernte Orte sollen die Heimatgegend nicht zu einem Punkt schrumpfen lassen.
-    const quantil = (achse, q) => { const l = punkte.flatMap(({ n, p }) => Array(Math.min(n, 40)).fill(p[achse])).sort((a, b) => a - b); return l[Math.round((l.length - 1) * q)]; };
-    const [x0, x1, y0, y1] = [quantil(0, 0.03), quantil(0, 0.97), quantil(1, 0.03), quantil(1, 0.97)];
-    z.karte = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: einrasten(Math.min(256 * 2 ** 12, Math.max(256, Math.min((B - 160) / Math.max(1e-6, x1 - x0), (H - 110) / Math.max(1e-6, y1 - y0)))), Math.floor) };
+    if (!punkte.length) { const [x, y] = nachWelt(51, 11); return { x, y, s: 256 * 2 ** 6 }; }
+    let x0, x1, y0, y1;
+    if (alle) [x0, x1, y0, y1] = [Math.min(...punkte.map((o) => o.p[0])), Math.max(...punkte.map((o) => o.p[0])), Math.min(...punkte.map((o) => o.p[1])), Math.max(...punkte.map((o) => o.p[1]))];
+    else {
+      const quantil = (achse, q) => { const l = punkte.flatMap(({ n, p }) => Array(Math.min(n, 40)).fill(p[achse])).sort((a, b) => a - b); return l[Math.round((l.length - 1) * q)]; };
+      [x0, x1, y0, y1] = [quantil(0, 0.03), quantil(0, 0.97), quantil(1, 0.03), quantil(1, 0.97)];
+    }
+    // Rand für Punkte und Namen; auf schmalen Geräten weniger, sonst bleibt kaum Karte übrig.
+    const [rx, ry] = alle ? [Math.min(120, B * 0.22), Math.min(80, H * 0.2)] : [160, 110];
+    const s = Math.min(256 * 2 ** 12, Math.max(256, Math.min((B - rx) / Math.max(1e-6, x1 - x0), (H - ry) / Math.max(1e-6, y1 - y0))));
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: einrasten(s, Math.floor) };
   }
+  function kartePassend() { z.karte = ausschnitt($("#karte")); }
 
-  function zeichneKarte() {
-    const el = $("#karte");
-    if (!el || !z.karte) return;
+  function zeichneKarte(el = $("#karte"), sicht = z.karte, bisJahr = z.kartenjahr) {
+    if (!el || !sicht) return;
     const [B, H] = [el.clientWidth, el.clientHeight];
-    const { x, y, s } = z.karte;
+    const { x, y, s } = sicht;
     const [ox, oy] = [x * s - B / 2, y * s - H / 2];
     let gitter = "";
     const echt = z.kacheln && !z.kachelfehler;
@@ -85,7 +100,7 @@ export function werkstatt(k) {
       for (let b = Math.ceil(Math.max(-85, bU) / schritt) * schritt; b < Math.min(85, bO); b += schritt) { const py = nachWelt(b, 0)[1] * s - oy; gitter += `<path d="M0 ${py}H${B}"/><text x="6" y="${py - 5}">${wert(b)}° N</text>`; }
     }
     const punkte = (z.orteDaten || []).filter((o) => o.lage).map((o) => {
-      const l = z.kartenjahr ? o.l.filter((e) => { const j = jahr(e.datum); return j && j <= z.kartenjahr; }) : o.l;
+      const l = bisJahr ? o.l.filter((e) => { const j = jahr(e.datum); return j && j <= bisJahr; }) : o.l;
       const [wx, wy] = nachWelt(o.lage.b, o.lage.l);
       return { name: o.name, n: new Set(l.map((e) => e.person)).size, px: wx * s - ox, py: wy * s - oy };
     }).filter((o) => (o.n || o.name === z.ort) && o.px > -40 && o.px < B + 40 && o.py > -40 && o.py < H + 40).sort((a, b) => b.n - a.n);
@@ -122,7 +137,7 @@ export function werkstatt(k) {
         bild.alt = "";
         bild.draggable = false;
         bild.addEventListener("load", () => { z.kachelgeladen = true; bild.classList.add("ist-da"); });
-        bild.addEventListener("error", () => { bild.remove(); if (!z.kachelgeladen && !z.kachelfehler) { z.kachelfehler = true; zeichneKarte(); } });
+        bild.addEventListener("error", () => { bild.remove(); if (!z.kachelgeladen && !z.kachelfehler) { z.kachelfehler = true; alleKartenZeichnen(); } });
         bild.src = `https://tile.openstreetmap.org/${stufe}/${((i % n) + n) % n}/${j}.png`;
         ebene.append(bild);
       }
@@ -130,6 +145,34 @@ export function werkstatt(k) {
       Object.assign(bild.style, { left: `${l}px`, top: `${o}px`, width: `${Math.round((i + 1) * g - ox) - l}px`, height: `${Math.round((j + 1) * g - oy) - o}px` });
     }
     for (const [schluessel, bild] of vorhanden) if (!gebraucht.has(schluessel)) bild.remove();
+  }
+
+  /* ---------- Kleine Karte im Überblick: immer alle Orte im Bild ---------- */
+
+  /** HTML für den Überblick; gezeichnet wird erst, wenn der Kasten seine Größe hat. */
+  function ortsuebersicht() {
+    const orte = orteSammeln();
+    const mitLage = orte.filter((o) => o.lage && o.personen);
+    const ohne = orte.filter((o) => o.personen && !o.lage).length;
+    return `<section class="sb-ortsuebersicht"><h3>Orte</h3>
+      <p class="sb-leise">${mitLage.length ? `${mehrzahl(mitLage.length, "Ort", "Orte")} auf der Karte, je größer der Punkt, desto mehr Personen.${ohne ? ` Bei ${mehrzahl(ohne, "weiterem Ort", "weiteren Orten")} fehlt die Lage.` : ""}` : "Noch keine Orte mit bekannter Lage."}</p>
+      <div id="uebersichtskarte" class="sb-landkarte sb-landkarte--klein" role="img" aria-label="Karte mit allen Orten des Stammbaums"><div class="sb-kacheln-ebene"></div><div class="sb-kartenebene"></div></div>
+      <div class="sb-knoepfe"><button class="sb-knopf" data-reiter="orte">Zur Ortsansicht</button></div></section>`;
+  }
+  function zeichneUebersicht() {
+    const el = $("#uebersichtskarte");
+    if (!el || !el.clientWidth) return;
+    zeichneKarte(el, ausschnitt(el, { alle: true }), null);
+  }
+  function alleKartenZeichnen() { zeichneKarte(); zeichneUebersicht(); }
+  // Seitenleiste auf, Fenster gedreht: Ausschnitt neu berechnen, damit weiter alle Orte zu sehen sind.
+  const beobachter = typeof ResizeObserver === "function" ? new ResizeObserver(() => zeichneUebersicht()) : null;
+  function uebersichtZeichnen() {
+    const el = $("#uebersichtskarte");
+    if (!el) return;
+    beobachter?.disconnect();
+    beobachter?.observe(el);
+    zeichneUebersicht();
   }
 
   // Auf ganzen Zoomstufen ist die Beschriftung der Kartenbilder am schärfsten.
@@ -358,6 +401,7 @@ export function werkstatt(k) {
     if (punkt) { z.ort = punkt.dataset.ort; zeigeOrte(); }
   });
   addEventListener("pointercancel", () => { kartengriff = null; });
+  k.app.addEventListener("click", (e) => { const punkt = e.target.closest?.("#uebersichtskarte .sb-ortspunkt"); if (punkt) ortOeffnen(punkt.dataset.ort); });
   k.app.addEventListener("wheel", (e) => { const el = e.target.closest("#karte"); if (!el) return; e.preventDefault(); const r = el.getBoundingClientRect();
     if (z.kacheln) { radweg = Math.sign(radweg) === Math.sign(e.deltaY) ? radweg + e.deltaY : e.deltaY; if (Math.abs(radweg) < 80) return; radweg = 0; }
     karteZoomen(Math.exp(-e.deltaY / 400), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
@@ -369,13 +413,23 @@ export function werkstatt(k) {
   });
   addEventListener("resize", () => { if (z.ansicht === "orte") zeichneKarte(); });
 
+  function ortOeffnen(name) {
+    z.ort = name;
+    const l = lage(name);
+    if (z.ansicht !== "orte") k.reiterWaehlen("orte");
+    if (l && z.karte) { const [x, y] = nachWelt(l.b, l.l); Object.assign(z.karte, { x, y }); }
+    zeigeOrte();
+    $(".sb-liste").scrollTop = 0;
+  }
+
   return {
     ansichten: { orte: zeigeOrte, quellen: zeigeQuellen, werkzeuge: zeigeWerkzeuge },
+    ortsuebersicht, uebersichtZeichnen,
     protokollblock, onlineSuchen, berichtErstellen,
     /** Liefert true, wenn der Klick hierher gehörte. */
     klick(d) {
       if (d.karte) { if (d.karte === "alles") { kartePassend(); zeichneKarte(); } else karteZoomen(d.karte === "plus" ? 1.6 : 1 / 1.6); }
-      else if (d.ort) { z.ort = d.ort; const l = lage(d.ort); if (z.ansicht !== "orte") k.reiterWaehlen("orte"); if (l && z.karte) { const [x, y] = nachWelt(l.b, l.l); Object.assign(z.karte, { x, y }); } zeigeOrte(); $(".sb-liste").scrollTop = 0; }
+      else if (d.ort) ortOeffnen(d.ort);
       else if (d.werk) WERK[d.werk](d.wert);
       else if (d.werkzeug) { z.werkzeug = d.werkzeug; zeigeWerkzeuge(); $(".sb-liste").scrollTop = 0; }
       else if (d.bericht) berichtErstellen(d.bericht);

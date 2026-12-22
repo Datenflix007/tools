@@ -637,6 +637,7 @@ function zeigeUeberblick() {
   const oben = $(".sb-liste", flaeche)?.scrollTop || 0;
   flaeche.innerHTML = `<div class="sb-liste sb-ueberblick"><h2 class="sb-titel">${esc(stamm.titel || z.name.replace(/\.[^.]+$/, ""))}</h2>
     <p>${[mehrzahl(z.baum.personen.size, "Person", "Personen"), mehrzahl(z.baum.ereignisse.size, "Ereignis", "Ereignisse"), mehrzahl(z.baum.quellen.size, "Quelle", "Quellen"), mehrzahl(z.baum.medien.size, "Anhang", "Anhänge"), mehrzahl(z.baum.artikel.size, "Text", "Texte")].join(", ")}</p>
+    <div class="sb-ueberblick-raster"><aside class="sb-ueberblick-seite">${werk.ortsuebersicht()}</aside>
     <div class="sb-felder">
       <section class="ist-breit"><h3>Wie weit ist die Ahnentafel?</h3><p class="sb-leise">Bekannte Vorfahren von ${z.mitte ? esc(vollname(person(z.mitte))) : "niemandem"} je Generation, gemessen an allen möglichen Plätzen.</p>
         ${balken(s.generationen.slice(1, 10).map((g) => ({ name: gen[g.g] || `${g.g + 1}. Generation`, wert: g.bekannt / g.moeglich, text: `${zahl(g.bekannt)} von ${zahl(g.moeglich)}` })), { max: 1, leer: "Noch keine Vorfahren eingetragen." })}</section>
@@ -651,8 +652,9 @@ function zeigeUeberblick() {
       <section><h3>Häufigste Orte</h3>${balken(s.orte.map(([name, n]) => ({ name, wert: n, text: String(n), klick: suche("ort", name) })))}</section>
       <section><h3>Berufe</h3>${balken(s.berufe.map(([name, n]) => ({ name, wert: n, text: String(n), klick: suche("beruf", name) })), { leer: "Noch keine Berufe eingetragen." })}</section>
       <section><h3>Verlauf dieser Sitzung</h3>${schritte.length ? `<ol class="sb-verlauf">${schritte.map((t) => `<li><time>${uhrzeit(new Date(t.zeit))}</time> ${esc(t.text)}</li>`).join("")}</ol><p class="sb-leise">Strg+Z nimmt den obersten Schritt zurück.</p>` : '<p class="sb-leise">Noch keine Änderungen.</p>'}</section>
-    </div></div>`;
+    </div></div></div>`;
   $(".sb-liste", flaeche).scrollTop = oben;
+  werk.uebersichtZeichnen();
 }
 
 /* ---------- Ereignisse ---------- */
