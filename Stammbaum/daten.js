@@ -4,7 +4,7 @@
  */
 
 const APP_ID = 0x53544d42; // "STMB"
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /* Seit Version 2: Medien, Art der Trennung, Hinweise und Ergebnisse zu Fragen. */
 const NEU_IN_2 = `
@@ -71,6 +71,21 @@ CREATE INDEX ereignis_person_idx ON ereignis_person(person_id);
 CREATE INDEX aussage_idx ON aussage(person_id);
 `;
 
+/* Seit Version 5: Lage und frühere Namen von Orten, Forschungsprotokoll. */
+const NEU_IN_5 = `
+CREATE TABLE ort (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+  breite REAL, laenge REAL, frueher TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE protokoll (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER REFERENCES person(id) ON DELETE SET NULL,
+  datum TEXT NOT NULL DEFAULT '', archiv TEXT NOT NULL DEFAULT '', bestand TEXT NOT NULL DEFAULT '',
+  gesucht TEXT NOT NULL DEFAULT '', ergebnis TEXT NOT NULL DEFAULT 'offen', notiz TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX protokoll_idx ON protokoll(person_id);
+`;
+
 const SCHEMA = `
 CREATE TABLE info (schluessel TEXT PRIMARY KEY, wert TEXT);
 CREATE TABLE person (
@@ -114,6 +129,7 @@ CREATE INDEX frage_idx ON frage(person_id);
 ${NEU_IN_2}
 ${NEU_IN_3}
 ${NEU_IN_4}
+${NEU_IN_5}
 PRAGMA application_id = ${APP_ID};
 PRAGMA user_version = ${SCHEMA_VERSION};
 `;
@@ -127,7 +143,9 @@ export const FELDER = {
   artikel: ["art", "titel", "text", "verfasser", "datum", "schlagworte", "stand"],
   metadatum: ["objekt", "objekt_id", "feld", "wert"],
   ereignis: ["art", "datum", "ort", "beschreibung", "quelle_id"],
-  aussage: ["feld", "wert", "quelle_id", "gewicht", "begruendung"]
+  aussage: ["feld", "wert", "quelle_id", "gewicht", "begruendung"],
+  ort: ["name", "breite", "laenge", "frueher", "notiz"],
+  protokoll: ["person_id", "datum", "archiv", "bestand", "gesucht", "ergebnis", "notiz"]
 };
 
 /** Erste Jahreszahl aus einer frei formulierten Datumsangabe ("um 1780", "12.03.1784"). */
@@ -150,7 +168,7 @@ export function zeitraum(text) {
 
 /** Kurze Beschriftung eines Schritts, abgeleitet aus den betroffenen Tabellen. */
 function beschreiben(zeilen) {
-  const namen = { person: "Person", elternschaft: "Eltern-Kind-Verbindung", partnerschaft: "Beziehung", quelle: "Quelle", frage: "Frage", medium: "Bild oder Dokument", medium_person: "Bildzuordnung", artikel: "Artikel", metadatum: "Metadaten", ereignis: "Ereignis", ereignis_person: "Beteiligung", aussage: "Aussage", info: "Einstellung" };
+  const namen = { person: "Person", elternschaft: "Eltern-Kind-Verbindung", partnerschaft: "Beziehung", quelle: "Quelle", frage: "Frage", medium: "Bild oder Dokument", medium_person: "Bildzuordnung", artikel: "Artikel", metadatum: "Metadaten", ereignis: "Ereignis", ereignis_person: "Beteiligung", aussage: "Aussage", ort: "Ort", protokoll: "Suche im Protokoll", info: "Einstellung" };
   const taten = { neu: "angelegt", anders: "geändert", weg: "gelöscht" };
   const rang = Object.keys(namen);
   const wichtig = [...zeilen].sort((a, b) => (a.art === "anders") - (b.art === "anders") || rang.indexOf(a.tabelle) - rang.indexOf(b.tabelle))[0];
@@ -205,6 +223,10 @@ export class Stammbaum {
     }
     if (this.q("PRAGMA user_version")[0].user_version < 4) {
       this.db.exec(`BEGIN; ${NEU_IN_4} PRAGMA user_version = 4; COMMIT;`);
+      this.umgestellt = true;
+    }
+    if (this.q("PRAGMA user_version")[0].user_version < 5) {
+      this.db.exec(`BEGIN; ${NEU_IN_5} PRAGMA user_version = 5; COMMIT;`);
       this.umgestellt = true;
     }
   }
@@ -262,6 +284,7 @@ export class Stammbaum {
       this.ereignisse.get(b.ereignis_id).beteiligte.push({ id: b.person_id, rolle: b.rolle });
       ablegen(this.ereignisseVon, b.person_id, { ereignis: this.ereignisse.get(b.ereignis_id), rolle: b.rolle });
     }
+    this.orte = new Map(this.q("SELECT * FROM ort").map((o) => [o.name, o]));
     this.aussagenVon = new Map();
     for (const a of this.q("SELECT * FROM aussage ORDER BY id")) ablegen(this.aussagenVon, a.person_id, a);
     this.metaVon = new Map();
@@ -467,6 +490,21 @@ export class Stammbaum {
 
   beteiligen(ereignis, person, rolle = "Hauptperson") {
     this.db.run("INSERT OR IGNORE INTO ereignis_person VALUES (?, ?, ?)", [ereignis, person, rolle]);
+  }
+
+  /** Benennt einen Ort überall um und merkt sich Lage und Notizen. Gibt es den neuen Namen schon, verschmelzen beide. */
+  ortSetzen(alt, { name, breite = null, laenge = null, frueher = "", notiz = "" }) {
+    this.transaktion(() => {
+      if (name !== alt) {
+        for (const f of ["geburt", "taufe", "tod", "begraebnis"]) this.db.run(`UPDATE person SET ${f}_ort = ? WHERE ${f}_ort = ?`, [name, alt]);
+        for (const t of ["partnerschaft", "ereignis"]) this.db.run(`UPDATE ${t} SET ort = ? WHERE ort = ?`, [name, alt]);
+        this.db.run("UPDATE aussage SET wert = ? WHERE wert = ? AND feld LIKE '%\\_ort' ESCAPE '\\'", [name, alt]);
+      }
+      const bisher = name !== alt && this.orte.get(name);
+      if (bisher) { if (breite === null) [breite, laenge] = [bisher.breite, bisher.laenge]; frueher ||= bisher.frueher; notiz ||= bisher.notiz; }
+      this.db.run("DELETE FROM ort WHERE name IN (?, ?)", [alt, name]);
+      if (breite !== null || frueher || notiz) this.einfuegen("ort", { name, breite, laenge, frueher, notiz });
+    });
   }
 
   medienAufraeumen() {

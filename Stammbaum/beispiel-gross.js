@@ -247,6 +247,9 @@ export function grossesBeispiel(baum) {
     const unehelich = eltern.unehelich;
     if (unehelich) baum.einfuegen("frage", { person_id: unehelich, text: `Wer war der Vater von ${name(unehelich)}?`, hinweis: "Vormundschaftsakten beim Amtsgericht und Randvermerke im Taufbuch." });
 
+    [["12.03.2024", "Stadtarchiv Naumburg", "Bürgerbuch 1780 bis 1830", "gefunden", "Zwei Einträge, Fotos bestellt"], ["02.05.2024", "Archion", "Taufbuch Laucha 1740 bis 1765", "nichts", "Jahrgang 1752 fehlt im Digitalisat"], ["18.09.2024", "Landesarchiv, Abteilung Merseburg", "Vormundschaftsakten", "offen", "Anfrage läuft"]]
+      .forEach(([datum, archiv, bestand, ergebnis, notiz], i) => mauern[i] && baum.einfuegen("protokoll", { person_id: mauern[i], datum, archiv, bestand, gesucht: `Eltern von ${name(mauern[i])}`, ergebnis, notiz }));
+
     // Widersprüchliche Quellen
     const strittig = ahnenliste.filter((l) => l.stufe >= 3 && l.stufe <= 6 && quelleVon.has(l.id) && l.tod).slice(0, 6);
     for (const [i, l] of strittig.entries()) {
