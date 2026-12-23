@@ -356,6 +356,7 @@ main{flex:1;position:relative;overflow:hidden}
 }
 .pline.active{background:rgba(251,191,36,.18);color:#fbbf24;font-weight:700}
 .pline.dim{opacity:.28}
+.hidden-input{display:none}
 </style>
     <link rel="stylesheet" href="https://datenflix007.github.io/shared/site-shell.css">
     <script src="https://datenflix007.github.io/shared/site-header.js" defer></script>
@@ -404,6 +405,14 @@ main{flex:1;position:relative;overflow:hidden}
       <button onclick="openPseudoPanel()">📋 Pseudocode-Fenster</button>
       <button onclick="openCodePanel()">Pseudocode Editor + Terminal</button>
       <button onclick="openMemoryPanel()">▦ Array Memory Viewer</button>
+    </div>
+  </div>
+
+  <div class="menu-group">
+    <button class="menu-btn">INFO</button>
+    <div class="dropdown">
+      <button onclick="openTutorial()">Steuerung</button>
+      <button onclick="cmdAbout()">Über DatastructureLab</button>
     </div>
   </div>
 
@@ -459,7 +468,7 @@ main{flex:1;position:relative;overflow:hidden}
     <span class="code-title">Pseudocode Editor + Terminal</span>
     <button type="button" class="code-template" onclick="loadCodeTemplate()">Template</button>
     <button type="button" class="code-run" onclick="runPseudoProgram()">Run</button>
-    <button type="button" class="code-close" id="codeClose" title="SchlieÃŸen">âœ•</button>
+    <button type="button" class="code-close" id="codeClose" title="Schließen">✕</button>
   </div>
   <textarea id="codeEditor" class="code-editor" spellcheck="false"></textarea>
   <pre id="terminal" class="terminal">Bereit.</pre>
@@ -500,7 +509,7 @@ const EXTRA_PSEUDOCODE = {
       title: 'Hash-Insert',
       code: [
         'ChainedHashInsert(T, x):',
-        '  fuege x an den Kopf der Liste T[h(key[x])] ein',
+        '  füge x an den Kopf der Liste T[h(key[x])] ein',
         '',
         'HashInsert(T, k):',
         '  i = 0',
@@ -510,13 +519,13 @@ const EXTRA_PSEUDOCODE = {
         '      T[j] = k; return j',
         '    else i = i + 1',
         '  until i = m',
-        '  Error Ueberlauf',
+        '  Error Überlauf',
       ],
       lineMap: [
         { re: /ChainedHashInsert|Kopf der Liste/, lines: [0,1] },
         { re: /HashInsert|sondieren/, lines: [3,4,5,6] },
         { re: /NIL|DELETED.*speichern/, lines: [7,8] },
-        { re: /Ueberlauf/, lines: [10,11] },
+        { re: /Überlauf/, lines: [10,11] },
       ]
     },
     search: {
@@ -548,7 +557,7 @@ const EXTRA_PSEUDOCODE = {
         'HashDelete(T, k):',
         '  suche k mit derselben Sondierungsfolge',
         '  wenn gefunden: T[j] = DELETED',
-        '  // nicht NIL, sonst bricht spaetere Suche zu frueh ab',
+        '  // nicht NIL, sonst bricht spätere Suche zu früh ab',
       ],
       lineMap: [
         { re: /ChainedHashDelete|entferne/, lines: [0,1] },
@@ -578,8 +587,8 @@ const EXTRA_PSEUDOCODE = {
       ],
       lineMap: [
         { re: /folge Vaterzeiger/, lines: [1,2] },
-        { re: /Pfadverkuerzung/, lines: [2] },
-        { re: /Repraesentant|Wurzel/, lines: [3] },
+        { re: /Pfadverkürzung/, lines: [2] },
+        { re: /Repräsentant|Wurzel/, lines: [3] },
       ]
     },
     union: {
@@ -629,7 +638,7 @@ const EXTRA_PSEUDOCODE = {
     delete: {
       title: 'UnionFind-Delete',
       code: [
-        'Nicht Teil des Skript-ADT.',
+        'Nicht Teil des klassischen Union-Find-ADT.',
         'Nur Lab-Hilfsoperation: Element entfernen und Forest neu aufbauen.',
       ],
       lineMap: []
@@ -713,6 +722,12 @@ function truncateVal(v, max) {
 // ══════════════════════════════════════════════════════════════
 let _opLog = [];
 let _logging = false;
+// Protokoll der vorherigen Struktur leeren
+function _resetLog() {
+  _opLog = []; _logging = false; _currentOp = null;
+  const el = document.getElementById('opLog');
+  if (el) el.innerHTML = '<span class="log-hint">Führe eine Operation aus — hier erscheint die Schritt-für-Schritt-Erklärung.</span>';
+}
 function _log(msg) { if (_logging) _opLog.push(msg); }
 function _startLog(header, op) { _opLog = [header]; _logging = true; if (op !== undefined) _currentOp = op; }
 function _endLog() {
@@ -800,8 +815,8 @@ class BSTree {
     }
     z.parent = y;
     if      (y === this.NIL) { this.root = z; _log(`<b>${key}</b> wird neue Wurzel`); }
-    else if (key < y.key)    { y.left = z;  _log(`<b>${key}</b> als linkes Kind von <b>${y.key}</b> eingefuegt`); }
-    else                     { y.right = z; _log(`<b>${key}</b> als rechtes Kind von <b>${y.key}</b> eingefuegt`); }
+    else if (key < y.key)    { y.left = z;  _log(`<b>${key}</b> als linkes Kind von <b>${y.key}</b> eingefügt`); }
+    else                     { y.right = z; _log(`<b>${key}</b> als rechtes Kind von <b>${y.key}</b> eingefügt`); }
     this._updUp(y);
   }
 
@@ -823,7 +838,7 @@ class BSTree {
       this._trans(z, z.left);
     } else {
       const y = this._min(z.right);
-      _log(`<b>${key}</b> hat zwei Kinder -> Successor <b>${y.key}</b> uebernimmt Position`);
+      _log(`<b>${key}</b> hat zwei Kinder -> Successor <b>${y.key}</b> übernimmt Position`);
       updateFrom = y.parent;
       if (y.parent !== z) {
         this._trans(y, y.right);
@@ -1015,6 +1030,8 @@ class RBTree {
       else { this._trans(y,y.right); y.right=z.right; y.right.parent=y; }
       this._trans(z,y); y.left=z.left; y.left.parent=y; y.color=z.color;
     }
+    // Teilbaumgrößen vom Ersatzknoten bis zur Wurzel aktualisieren (greaterThan/lessThan)
+    for (let t=x.parent; t !== this.NIL; t=t.parent) this._upd(t);
     if (yc === 'BLACK') { _log('Entfernter/ersetzter Knoten war <b>schwarz</b> → Doppelschwarz-Fixup nötig'); this._fixDel(x); }
     else _log('Entfernter/ersetzter Knoten war <b>rot</b> → kein Fixup nötig');
     return true;
@@ -1112,7 +1129,17 @@ class MinHeap {
   _lt(i,j) { return this.data[i].key < this.data[j].key; }
   _swap(i,j) { [this.data[i],this.data[j]] = [this.data[j],this.data[i]]; }
 
+  // Nach Heapsort liegt das Array sortiert vor. Vor der nächsten Heap-Operation wird es wieder zum Heap.
+  _ensureHeap() {
+    if (!this._sorted) return;
+    this._sorted = false;
+    _log('Array ist nach Heapsort sortiert → Build-Heap stellt die Heap-Eigenschaft wieder her');
+    this._build();
+  }
+  _build() { for (let i=((this.data.length/2)|0)-1; i>=0; i--) this._down(i); }
+
   insert(key, value) {
+    this._ensureHeap();
     this.data.push({key,value});
     _log(`<b>${key}</b> an letzter Position ${this.data.length-1} eingefügt (Blatt)`);
     this._up(this.data.length-1);
@@ -1142,6 +1169,7 @@ class MinHeap {
   }
 
   extractTop() {
+    this._ensureHeap();
     if(!this.data.length) return null;
     const top=this.data[0], last=this.data.pop();
     if(this.data.length){
@@ -1153,13 +1181,14 @@ class MinHeap {
     return top;
   }
 
-  peek() { return this.data[0]||null; }
+  peek() { this._ensureHeap(); return this.data[0]||null; }
   size() { return this.data.length; }
   isEmpty() { return !this.data.length; }
 
   search(key) { const n=this.data.find(x=>x.key===key); return n?n.value:null; }
 
   delete(key) {
+    this._ensureHeap();
     const i=this.data.findIndex(x=>x.key===key); if(i<0) return false;
     const last=this.data.pop();
     if(i<this.data.length){
@@ -1175,7 +1204,7 @@ class MinHeap {
 
   toJSON() { return { type:this._label(), nodes:this.data.map(({key:k,value:v})=>({k,v})) }; }
   static fromJSON(d,Cls=MinHeap) {
-    const h=new Cls(); h.data=(d.nodes||[]).map(({k,v})=>({key:Number(k),value:v})); return h;
+    const h=new Cls(); h.data=(d.nodes||[]).map(({k,v})=>({key:Number(k),value:v})); h._build(); return h;
   }
 }
 
@@ -1563,7 +1592,7 @@ class FibHeap {
       _log(`Heap-Eigenschaft verletzt: <b>${newKey}</b> ${this._cmpSign()} Elter <b>${p.key}</b> -> Schnitt von <b>${value}</b>`);
       this._cut(n, p); this._cascadingCut(p);
     } else {
-      _log(`Heap-Eigenschaft OK fuer <b>${value}</b> -> kein Schnitt`);
+      _log(`Heap-Eigenschaft OK für <b>${value}</b> -> kein Schnitt`);
     }
     if (this.min && this._better(n.key, this.min.key)) { _log(`Neues ${this._topLabel()}: <b>${n.key}</b>`); this.min = n; }
     return true;
@@ -1636,6 +1665,9 @@ class HashTable {
   _typeName() { return 'HashTable'; }
   _evalHash(k) {
     try {
+      // Nur Rechenausdrücke zulassen, da hashExpr auch aus geladenen Dateien stammen kann
+      const rest = String(this.hashExpr).replace(/\bMath\.(floor|ceil|round|trunc|abs|sqrt|pow|min|max|sign|log2?|PI|E)\b/g, '1');
+      if (!/^[\skm\d.,+\-*\/%()<>&|^~?:=!]*$/.test(rest)) return Number(k);
       const fn = new Function('k', 'm', 'Math', `"use strict"; return (${this.hashExpr});`);
       const raw = Number(fn(Number(k), this.m, Math));
       return Number.isFinite(raw) ? Math.trunc(raw) : Number(k);
@@ -1665,12 +1697,12 @@ class HashTable {
     const old = bucket.find(e => e.key === key);
     if (old) { old.value = value; _log(`Key <b>${key}</b> bereits in T[${j}] -> Value aktualisiert`); return j; }
     bucket.unshift({ key, value, home:j }); this.n++;
-    _log(`ChainedHashInsert: <b>${key}</b> an den Kopf der Liste T[${j}] eingefuegt`);
+    _log(`ChainedHashInsert: <b>${key}</b> an den Kopf der Liste T[${j}] eingefügt`);
     return j;
   }
   _insertOpen(key, value) {
     let firstDeleted = -1;
-    _log(`HashInsert mit ${this._probeName()}: freie Position sondieren`);
+    _log(`HashInsert (${this._probeName()}): freie Position sondieren`);
     for (let i = 0; i < this.m; i++) {
       const j = this._probe(key, i), slot = this.table[j];
       _log(`i=${i}: h(${key},${i}) = <b>${j}</b> -> ${slot === null ? 'NIL' : slot.deleted ? 'DELETED' : 'belegt durch <b>'+slot.key+'</b>'}`);
@@ -1684,7 +1716,7 @@ class HashTable {
       }
     }
     if (firstDeleted >= 0) { this.table[firstDeleted] = { key, value, home:this._h1(key) }; this.n++; return firstDeleted; }
-    _log('Ueberlauf: alle Tabellenplaetze wurden sondiert');
+    _log('Überlauf: alle Tabellenplätze wurden sondiert');
     return -1;
   }
   search(key) {
@@ -1714,7 +1746,7 @@ class HashTable {
     _log('HashDelete: Zelle nicht auf NIL setzen, sondern mit DELETED markieren');
     for (let i = 0; i < this.m; i++) {
       const j = this._probe(key, i), slot = this.table[j];
-      _log(`i=${i}: pruefe T[${j}]`);
+      _log(`i=${i}: prüfe T[${j}]`);
       if (slot === null) return false;
       if (!slot.deleted && slot.key === key) { this.table[j] = this.DELETED; this.n--; _log(`T[${j}] <- DELETED`); return true; }
     }
@@ -1808,10 +1840,10 @@ class UnionFind {
       _log(`FindSet(${key}): parent[${key}] = ${x.parent}, folge Vaterzeiger`);
       const root = this._findNode(x.parent, compress);
       if (!root) return null;
-      if (compress && x.parent !== root.key) { _log(`Pfadverkuerzung: parent[${key}] = ${root.key}`); x.parent = root.key; }
+      if (compress && x.parent !== root.key) { _log(`Pfadverkürzung: parent[${key}] = ${root.key}`); x.parent = root.key; }
       return root;
     }
-    _log(`FindSet(${key}): Wurzel/Repraesentant <b>${key}</b> erreicht`);
+    _log(`FindSet(${key}): Wurzel/Repräsentant <b>${key}</b> erreicht`);
     return x;
   }
   findSet(key) { const r = this._findNode(key, this.pathCompression); return r ? r.key : null; }
@@ -1856,6 +1888,12 @@ class UnionFind {
   }
 }
 
+// Kantengewicht lesen: 0 ist gültig, nur fehlende/ungültige Werte werden zu 1
+function _edgeWeight(w) {
+  const n = Number(w);
+  return w === null || w === undefined || w === '' || !Number.isFinite(n) ? 1 : n;
+}
+
 class GraphStructure {
   constructor({ directed=false } = {}) {
     this.directed = directed;
@@ -1875,8 +1913,8 @@ class GraphStructure {
     this.addVertex(u, 'v' + u);
     this.addVertex(v, 'v' + v);
     const old = this.edges.find(e => e.u === u && e.v === v || (!this.directed && e.u === v && e.v === u));
-    if (old) { old.w = Number(w) || 1; return old; }
-    const edge = { u, v, w:Number(w) || 1 };
+    if (old) { old.w = _edgeWeight(w); return old; }
+    const edge = { u, v, w:_edgeWeight(w) };
     this.edges.push(edge);
     this.lastAlgorithm = null;
     this.lastAux = null;
@@ -1915,7 +1953,7 @@ class GraphStructure {
     while (q.length) {
       const u = q.shift();
       order.push(u);
-      _log(`entnehme ${u}; fuege ${u} zur topologischen Ordnung hinzu`);
+      _log(`entnehme ${u}; füge ${u} zur topologischen Ordnung hinzu`);
       for (const { to:v } of this.neighbors(u)) {
         indeg.set(v, indeg.get(v) - 1);
         _log(`dekrementiere indeg[${v}] -> ${indeg.get(v)}`);
@@ -2014,7 +2052,7 @@ class GraphStructure {
       }
       if (!best) break;
       mst.push(best); inTree.add(best.v);
-      _log(`waehle leichteste Schnittkante (${best.u}, ${best.v}) mit w=${best.w}`);
+      _log(`wähle leichteste Schnittkante (${best.u}, ${best.v}) mit w=${best.w}`);
     }
     this.lastAlgorithm = { type:'prim', source, vertices:[...inTree], edges:mst };
     this.lastAux = null;
@@ -2053,7 +2091,7 @@ class GraphStructure {
       for (const { to:v, w } of this.neighbors(u, { undirected:true })) {
         if (!inTree.has(v) && w < key.get(v)) {
           key.set(v, w); parent.set(v, u);
-          _log(`Update fuer ${v}: parent=${u}, key=${w}; Decrease-Key im ${label}`);
+          _log(`Update für ${v}: parent=${u}, key=${w}; Decrease-Key im ${label}`);
           pq.decreaseKeyByValue(String(v), w);
           ops.push(`Decrease-Key(${v}, ${w})`);
         }
@@ -2073,11 +2111,11 @@ class GraphStructure {
     for (const v of this.vertexKeys()) uf.makeSet(v, 'v' + v);
     const sorted = [...this.edges].sort((a,b)=>a.w-b.w || a.u-b.u || a.v-b.v);
     const mst = [];
-    _log('Kruskal: sortiere Kanten nach Gewicht und initialisiere Make-Set fuer alle Knoten');
+    _log('Kruskal: sortiere Kanten nach Gewicht und initialisiere Make-Set für alle Knoten');
     const auxRows = [];
     for (const e of sorted) {
       const ru = uf.findSet(e.u), rv = uf.findSet(e.v);
-      _log(`pruefe (${e.u}, ${e.v}) w=${e.w}: FindSet=${ru}/${rv}`);
+      _log(`prüfe (${e.u}, ${e.v}) w=${e.w}: FindSet=${ru}/${rv}`);
       if (ru !== rv) { mst.push(e); uf.union(e.u, e.v); _log(`nehme Kante (${e.u}, ${e.v}) in MST auf`); auxRows.push({ item:`${e.u}-${e.v}`, key:e.w, parent:'Union', done:'MST' }); }
       else { _log(`verwerfe (${e.u}, ${e.v}) wegen Zyklus`); auxRows.push({ item:`${e.u}-${e.v}`, key:e.w, parent:'FindSet gleich', done:'Zyklus' }); }
     }
@@ -2091,7 +2129,7 @@ class GraphStructure {
   static fromJSON(d) {
     const g = new GraphStructure({ directed:!!d.directed });
     for (const { k, v } of (d.nodes || [])) g.addVertex(Number(k), v);
-    for (const e of (d.edges || [])) g.addEdge(Number(e.u), Number(e.v), Number(e.w) || 1);
+    for (const e of (d.edges || [])) g.addEdge(Number(e.u), Number(e.v), e.w);
     return g;
   }
 }
@@ -2575,7 +2613,7 @@ PSEUDOCODE.Graph = {
     title: 'Topological-Sort',
     code: [
       'Topological-Sort(G):',
-      '  berechne indeg[v] fuer alle v',
+      '  berechne indeg[v] für alle v',
       '  Q = alle Knoten mit indeg 0',
       '  while Q nicht leer:',
       '    u = Dequeue(Q)',
@@ -2645,7 +2683,7 @@ PSEUDOCODE.Graph = {
     ],
     lineMap: [
       { re:/Make-Set|sortiere/, lines:[1,2] },
-      { re:/pruefe/, lines:[3,4] },
+      { re:/prüfe/, lines:[3,4] },
       { re:/nehme Kante/, lines:[5,6] },
       { re:/verwerfe/, lines:[4] },
     ]
@@ -2877,7 +2915,7 @@ function _refreshMemoryViewer() {
   if (structure instanceof BinomialHeap) { el.innerHTML = _binomialMemoryHTML(); return; }
   if (structure instanceof FibHeap) { el.innerHTML = _fibMemoryHTML(); return; }
   if (structure instanceof GraphStructure) { el.innerHTML = _graphMemoryHTML(); return; }
-  if (!isSearchTreeStructure(structure)) { el.innerHTML = '<div class="pline log-hint">Fuer diese Struktur ist noch kein Speicherbild definiert.</div>'; return; }
+  if (!isSearchTreeStructure(structure)) { el.innerHTML = '<div class="pline log-hint">Für diese Struktur ist noch kein Speicherbild definiert.</div>'; return; }
 
   const records = _treeMemoryRecords();
   if (!records.length) {
@@ -3176,8 +3214,8 @@ function layoutGraph(W) {
   const keys = structure.vertexKeys();
   if (!keys.length) return { nodes, edges, nilNodes:[] };
   const cx = W / 2;
-  const cy = _startY() + Math.max(120, Math.min(260, keys.length * 20));
   const rad = Math.max(120, Math.min(310, 58 + keys.length * 24));
+  const cy = _startY() + Math.max(rad, Math.min(260, keys.length * 20));
   keys.forEach((k, i) => {
     const a = -Math.PI / 2 + i * Math.PI * 2 / keys.length;
     nodes.push({
@@ -3979,7 +4017,7 @@ function _nextGraphKey() {
 function _promptGraphVertex(defaultKey=_nextGraphKey()) {
   if (!(structure instanceof GraphStructure)) return;
   showDialog('Graph Vertex', `
-    <div class="dialog-field"><label>Schluessel / Key</label><input type="number" id="_clkVertexKey" step="1" value="${defaultKey}"></div>
+    <div class="dialog-field"><label>Schlüssel / Key</label><input type="number" id="_clkVertexKey" step="1" value="${defaultKey}"></div>
     <div class="dialog-field"><label>Value</label><input type="text" id="_clkVertexValue" value="v${defaultKey}"></div>`, () => {
     const k = parseInt(document.getElementById('_clkVertexKey').value);
     if (Number.isNaN(k)) return;
@@ -3989,7 +4027,7 @@ function _promptGraphVertex(defaultKey=_nextGraphKey()) {
     _endLog();
     highlighted.clear(); highlighted.add(k);
     _refreshMemoryViewer();
-    setStatus(`Vertex <b>${k}</b> erstellt. ${_graphEdgeMode ? 'Jetzt zwei Knoten fuer eine Kante anklicken.' : 'Kantenmodus im GRAPH-Menue aktivieren.'}`);
+    setStatus(`Vertex <b>${k}</b> erstellt. ${_graphEdgeMode ? 'Jetzt zwei Knoten für eine Kante anklicken.' : 'Kantenmodus im GRAPH-Menü aktivieren.'}`);
   });
   setTimeout(()=>document.getElementById('_clkVertexKey')?.focus(),50);
 }
@@ -4017,11 +4055,11 @@ function _handleGraphClick(n) {
   if (_graphEdgeFrom == null) {
     _graphEdgeFrom = n.key;
     highlighted.clear(); highlighted.add(n.key);
-    setStatus(`Startknoten <b>${n.key}</b> gewaehlt. Jetzt Zielknoten anklicken.`);
+    setStatus(`Startknoten <b>${n.key}</b> gewählt. Jetzt Zielknoten anklicken.`);
     return true;
   }
   if (_graphEdgeFrom === n.key) {
-    setStatus('Start und Ziel sind gleich; waehle einen anderen Zielknoten.');
+    setStatus('Start und Ziel sind gleich; wähle einen anderen Zielknoten.');
     return true;
   }
   _promptGraphEdge(_graphEdgeFrom, n.key);
@@ -4526,7 +4564,7 @@ const _sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function cmdHeapSort() {
   if (!need()) return;
   if (!(structure instanceof MinHeap) || structure instanceof BinomialHeap || structure instanceof FibHeap) {
-    setStatus('⚠ Heapsort ist fuer binaere Heaps aktiv. Waehle MinHeap oder MaxHeap.');
+    setStatus('⚠ Heapsort ist für binäre Heaps aktiv. Wähle MinHeap oder MaxHeap.');
     return;
   }
   if (structure.data.length < 2 || _algoRunning) return;
@@ -4557,7 +4595,7 @@ async function cmdHeapSort() {
       if (better(r, best, size)) best = r;
       if (best === i) {
         _startLog(`Heapsort - Heapify(${i})`, 'heapsort');
-        _log(`Heapify stoppt bei Index ${i}: Heap-Eigenschaft erfuellt`);
+        _log(`Heapify stoppt bei Index ${i}: Heap-Eigenschaft erfüllt`);
         _endLog();
         highlighted = new Set([i]);
         _refreshMemoryViewer();
@@ -4603,6 +4641,7 @@ async function cmdHeapSort() {
     setStatus(`✓ Heapsort abgeschlossen: [${structure.data.map(d => d.key).join(', ')}]`);
   } finally {
     delete structure._heapViewSize;
+    structure._sorted = true;
     _algoRunning = false;
   }
 }
@@ -4610,7 +4649,7 @@ async function cmdHeapSort() {
 function cmdSelection() {
   if (!need()) return;
   if (!(structure instanceof MinHeap) || structure instanceof BinomialHeap || structure instanceof FibHeap) {
-    setStatus('⚠ Selection ist hier fuer binaere Heaps umgesetzt. Waehle MinHeap oder MaxHeap.');
+    setStatus('⚠ Selection ist hier für binäre Heaps umgesetzt. Wähle MinHeap oder MaxHeap.');
     return;
   }
   showDialog('Selection', `
@@ -4692,11 +4731,12 @@ function cmdGraphEdgeMode() {
   highlighted.clear();
   buildOpsMenu();
   setStatus(_graphEdgeMode
-    ? 'Kantenmodus: erst Startknoten, dann Zielknoten anklicken. Freie Flaeche erzeugt einen neuen Knoten.'
+    ? 'Kantenmodus: erst Startknoten, dann Zielknoten anklicken. Freie Fläche erzeugt einen neuen Knoten.'
     : 'Kantenmodus aus.');
 }
 
 function _loadGraphPreset(kind='weighted') {
+  _resetLog();
   highlighted.clear(); wobble.clear();
   _graphEdgeMode = false; _graphEdgeFrom = null;
   structure = new GraphStructure({ directed: kind === 'dag' });
@@ -4708,16 +4748,17 @@ function _loadGraphPreset(kind='weighted') {
   openMemoryPanel();
   setStatus(kind === 'dag'
     ? 'DAG-Preset geladen: gerichtete Kanten sind sichtbar. ALGORITHMEN > Topological Sort.'
-    : 'Gewichteter Graph geladen: geeignet fuer Prim, Kruskal und Dijkstra.');
+    : 'Gewichteter Graph geladen: geeignet für Prim, Kruskal und Dijkstra.');
 }
 
 function _newGraphBlank(directed=false) {
+  _resetLog();
   highlighted.clear(); wobble.clear();
   _graphEdgeMode = true; _graphEdgeFrom = null;
   structure = new GraphStructure({ directed });
   structType = 'Graph';
   buildOpsMenu();
-  setStatus(`${directed ? 'Gerichteter' : 'Ungerichteter'} Graph erstellt. Klicke freie Flaeche fuer Knoten, dann zwei Knoten fuer eine Kante.`);
+  setStatus(`${directed ? 'Gerichteter' : 'Ungerichteter'} Graph erstellt. Klicke freie Fläche für Knoten, dann zwei Knoten für eine Kante.`);
 }
 
 function _algorithmSetupHint(kind) {
@@ -4738,6 +4779,10 @@ function _needGraph(kind='graph') {
   if (!need()) return false;
   if (!(structure instanceof GraphStructure)) { _algorithmSetupHint(kind); return false; }
   if (kind === 'topological' && !structure.directed) { _algorithmSetupHint(kind); return false; }
+  if (kind === 'dijkstra' && structure.edges.some(e => e.w < 0)) {
+    setStatus('⚠ Dijkstra setzt nichtnegative Kantengewichte voraus. Bitte negative Gewichte ändern.');
+    return false;
+  }
   if ((kind === 'prim' || kind === 'kruskal') && structure.directed) { _algorithmSetupHint(kind); return false; }
   return true;
 }
@@ -4791,7 +4836,7 @@ function _runPrimWithHeap(kind, presetStart=null) {
 
 function cmdPrim() {
   if (!_needGraph('prim')) return;
-  _askGraphStartAndHeap('Prim: Hilfsstruktur waehlen', (s, kind) => _runPrimWithHeap(kind, s));
+  _askGraphStartAndHeap('Prim: Hilfsstruktur wählen', (s, kind) => _runPrimWithHeap(kind, s));
 }
 
 function cmdPrimFib() {
@@ -4829,7 +4874,7 @@ function cmdDijkstra() {
 
 function cmdDijkstraSelect() {
   if (!_needGraph('dijkstra')) return;
-  _askGraphStartAndHeap('Dijkstra: Hilfsstruktur waehlen', (s, kind) => _runDijkstraWithHeap(kind, s));
+  _askGraphStartAndHeap('Dijkstra: Hilfsstruktur wählen', (s, kind) => _runDijkstraWithHeap(kind, s));
 }
 
 function _runDijkstraWithHeap(kind, presetStart=null) {
@@ -4936,7 +4981,7 @@ function cmdHashConfig() {
       </select>
     </div>
     <div class="dialog-field">
-      <label>Tabellengroesse m</label>
+      <label>Tabellengröße m</label>
       <input type="number" id="_cfgM" min="3" step="1" value="${structure.m}">
     </div>
     <div class="dialog-field">
@@ -5035,7 +5080,7 @@ function cmdFindSet() {
       highlighted.add(k);
       highlighted.add(r);
       setStatus(`Repräsentant von <b>${k}</b>: <b>${r}</b>`);
-    } else setStatus(`âœ— ${k} nicht gefunden`);
+    } else setStatus(`✗ ${k} nicht gefunden`);
   });
 }
 
@@ -5060,8 +5105,8 @@ function cmdUnion() {
     if (ok) {
       highlighted.add(x);
       highlighted.add(y);
-      setStatus(`âœ“ Union(${x}, ${y})`);
-    } else setStatus('âœ— Mindestens ein Element fehlt');
+      setStatus(`✓ Union(${x}, ${y})`);
+    } else setStatus('✗ Mindestens ein Element fehlt');
   });
   setTimeout(()=>document.getElementById('_ux')?.focus(),50);
 }
@@ -5092,7 +5137,7 @@ function cmdEdgesFromV() {
 
     const E = [];
     const addEdgeIfSeparate = (a, b, roundLabel) => {
-      _log(`${roundLabel}: pruefe FindSet(${a}) != FindSet(${b})`);
+      _log(`${roundLabel}: prüfe FindSet(${a}) != FindSet(${b})`);
       const ra = structure.findSet(a);
       const rb = structure.findSet(b);
       if (ra !== rb) {
@@ -5287,12 +5332,12 @@ function cmdNew() {
     document.querySelectorAll('.struct-tile').forEach(el => el.classList.remove('selected'));
     document.getElementById('tile-' + t).classList.add('selected');
     const heapRow = document.getElementById('_heapTypeRow');
-    if (heapRow) heapRow.style.display = (t === 'Heap' || t === 'BinomialHeap' || t === 'FibHeap') ? '' : 'none';
+    if (heapRow) heapRow.classList.toggle('hidden', !(t === 'Heap' || t === 'BinomialHeap' || t === 'FibHeap'));
     const heapType = document.getElementById('_heapType');
     if (heapType) heapType.value = (t === 'BinomialHeap' || t === 'FibHeap') ? 'min' : 'max';
-    document.querySelectorAll('.hash-config-row').forEach(row => row.style.display = (t === 'HashTable') ? '' : 'none');
-    document.querySelectorAll('.uf-config-row').forEach(row => row.style.display = (t === 'UnionFind') ? '' : 'none');
-    document.querySelectorAll('.graph-config-row').forEach(row => row.style.display = (t === 'Graph') ? '' : 'none');
+    document.querySelectorAll('.hash-config-row').forEach(row => row.classList.toggle('hidden', t !== 'HashTable'));
+    document.querySelectorAll('.uf-config-row').forEach(row => row.classList.toggle('hidden', t !== 'UnionFind'));
+    document.querySelectorAll('.graph-config-row').forEach(row => row.classList.toggle('hidden', t !== 'Graph'));
   };
 
   showDialog('Neue Struktur', `
@@ -5347,7 +5392,7 @@ function cmdNew() {
       </select>
     </div>
     <div class="dialog-field hash-config-row hidden">
-      <label>Tabellengroesse m</label>
+      <label>Tabellengröße m</label>
       <input type="number" id="_hashM" min="3" step="1" value="11">
     </div>
     <div class="dialog-field hash-config-row hidden">
@@ -5365,8 +5410,8 @@ function cmdNew() {
     <div class="dialog-field uf-config-row hidden">
       <label>Find-Set</label>
       <select id="_ufCompression">
-        <option value="on" selected>Mit Pfadverkuerzung</option>
-        <option value="off">Ohne Pfadverkuerzung</option>
+        <option value="on" selected>Mit Pfadverkürzung</option>
+        <option value="off">Ohne Pfadverkürzung</option>
       </select>
     </div>
     <div class="dialog-field">
@@ -5441,6 +5486,7 @@ function cmdNew() {
     else if (chosen === 'UnionFind')    structType = 'UnionFind';
     else if (chosen === 'Graph')        structType = 'Graph';
 
+    _resetLog();
     highlighted.clear(); wobble.clear();
     if      (structType === 'HashTable')       structure = new HashTable({ mode:hashMode, m:hashM, probe:hashProbe, hashExpr });
     else if (structType === 'UnionFind')       structure = new UnionFind({ pathCompression: ufCompression });
@@ -5694,7 +5740,7 @@ function runPseudoProgram() {
       } else if (cmd === 'heapsort') {
         cmdHeapSort(); _term('heapsort gestartet');
       } else if (cmd === 'selection') {
-        _term('selection bitte ueber ALGORITHMEN > Selection mit Dialog ausfuehren');
+        _term('selection bitte über ALGORITHMEN > Selection mit Dialog ausführen');
       } else if ((cmd === 'topo' || cmd === 'topological') && structure instanceof GraphStructure) {
         _startLog('Editor - Topological Sort', 'topological'); const r = structure.topologicalSort(); _endLog(); _highlightGraphResult(r);
         _term(r.order.join(', '));
@@ -5708,7 +5754,7 @@ function runPseudoProgram() {
         const s = Number(parts[1]); _startLog(`Editor - Dijkstra(${s})`, 'dijkstra'); const r = structure.dijkstra(s); _endLog(); _highlightGraphResult(r);
         _term(r ? [...r.dist.entries()].map(([k,d]) => `${k}:${d === Infinity ? 'inf' : d}`).join(' ') : 'source missing');
       } else {
-        _term(`line ${lineNo + 1}: unbekannt oder fuer ${structType} nicht verfuegbar -> ${raw}`);
+        _term(`line ${lineNo + 1}: unbekannt oder für ${structType} nicht verfügbar -> ${raw}`);
       }
     } catch (err) {
       _term(`line ${lineNo + 1}: ${err.message}`);
@@ -5724,6 +5770,18 @@ applySettings();
 draw();
 
 // Tutorial
+function openTutorial() {
+  document.getElementById('tutorialOverlay').style.display = '';
+}
+function cmdAbout() {
+  showDialog('DatastructureLab 1.0.0', `
+    <p>Interaktive Lernumgebung für Datenstrukturen und Algorithmen.</p>
+    <p style="margin-top:10px">© 2026 Felix Staacke<br>
+    <a href="https://orcid.org/0009-0002-0989-236X" target="_blank" rel="noopener">ORCID 0009-0002-0989-236X</a></p>
+    <p style="margin-top:10px">Lizenz: <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a></p>
+    <p style="margin-top:10px"><a href="https://datenflix007.github.io/tools/AlgoDatCourse/DatastructureLab.html" target="_blank" rel="noopener">Aktuelle Version online</a></p>`,
+    () => {}, { hideCancel:true });
+}
 function closeTutorial() {
   document.getElementById('tutorialOverlay').style.display = 'none';
   sessionStorage.setItem('lab-tutorial-shown', '1');
