@@ -14,7 +14,7 @@ const heute = () => new Date().toLocaleDateString("de-DE", { day: "2-digit", mon
 
 export function werkstatt(k) {
   const { z, $, fragen, melden, geaendert, herunterladen } = k;
-  Object.assign(z, { ort: null, karte: null, kacheln: k.kartenwunsch(), kachelfehler: false, kartenjahr: null, quellensuche: "", werkzeug: "datum", glossarsuche: "" });
+  Object.assign(z, { ort: null, karte: null, kacheln: k.kartenwunsch(), kachelfehler: false, kartenjahr: null, wege: false, quellensuche: "", werkzeug: "datum", glossarsuche: "" });
   const flaeche = () => $("#ansicht");
   const setzen = (html) => { const f = flaeche(); const oben = $(".sb-liste", f)?.scrollTop || 0; f.innerHTML = `<div class="sb-liste">${html}</div>`; $(".sb-liste", f).scrollTop = oben; };
   const personenknopf = (id) => `<button class="sb-link" data-person="${id}">${esc(langname(k.person(id)))}</button>`;
@@ -50,7 +50,8 @@ export function werkstatt(k) {
     setzen(`<h2>Orte</h2><p>Je größer der Punkt, desto mehr Personen kommen dort vor. Die Lage bekannter Orte ist ungefähr hinterlegt, du kannst sie genauer eintragen.</p>
       <div class="sb-karte-kasten"><div id="karte" class="sb-landkarte" tabindex="0" role="application" aria-label="Karte der Orte. Mit Pfeiltasten verschieben, mit Plus und Minus zoomen."><div class="sb-kacheln-ebene"></div><div class="sb-kartenebene"></div></div>
         <div class="sb-kartenknoepfe"><button class="sb-knopf" data-karte="plus" aria-label="Vergrößern">+</button><button class="sb-knopf" data-karte="minus" aria-label="Verkleinern">−</button><button class="sb-knopf" data-karte="alles">Alles zeigen</button></div></div>
-      <div class="sb-kartenleiste">${bis > von ? `<label class="sb-inline">Bis zum Jahr <input type="range" id="kartenjahr" min="${von}" max="${bis}" value="${z.kartenjahr ?? bis}"><output id="kartenjahrwert">${z.kartenjahr ?? bis}</output></label>` : ""}
+      <div class="sb-kartenleiste">${bis > von ? `<label class="sb-inline">Bis zum Jahr <input type="range" id="kartenjahr" min="${von}" max="${bis}" value="${z.kartenjahr ?? bis}"><output id="kartenjahrwert">${z.kartenjahr ?? bis}</output></label><button class="sb-knopf" data-karte="spielen" id="kartenspiel">Zeitreise abspielen</button>` : ""}
+        <label class="sb-inline"><input type="checkbox" id="wege"${z.wege ? " checked" : ""}> Wege von Geburt zu Tod</label>
         <label class="sb-inline"><input type="checkbox" id="kacheln"${z.kacheln ? " checked" : ""}> Landkarte im Hintergrund</label></div>
       <p class="sb-leise sb-klein">Die Kartenbilder kommen von openstreetmap.org. Dort wird sichtbar, welche Gegend du ansiehst, aber keine Namen oder Daten. Ohne Häkchen bleibt alles auf deinem Gerät.</p>
       ${o ? `<section class="sb-ortsblatt"><h2>${esc(o.name)}</h2>${eigen?.frueher ? `<p>Früher: ${esc(eigen.frueher)}</p>` : ""}${eigen?.notiz ? `<p>${esc(eigen.notiz)}</p>` : ""}
@@ -82,6 +83,40 @@ export function werkstatt(k) {
     const s = Math.min(256 * 2 ** 12, Math.max(256, Math.min((B - rx) / Math.max(1e-6, x1 - x0), (H - ry) / Math.max(1e-6, y1 - y0))));
     return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: einrasten(s, Math.floor) };
   }
+  /** Wer an einem anderen Ort starb als geboren wurde, gebündelt je Ortspaar. */
+  let wegeStand = null, wegeListe = [];
+  function wege(bisJahr) {
+    if (wegeStand !== z.baum.personen) {
+      wegeStand = z.baum.personen;
+      wegeListe = [...z.baum.personen.values()].map((p) => ({ von: p.geburt_ort || p.taufe_ort, nach: p.tod_ort || p.begraebnis_ort, j: jahr(p.tod_datum) })).filter((w) => w.von && w.nach && w.von !== w.nach);
+    }
+    const je = new Map();
+    for (const w of wegeListe) if (!bisJahr || (w.j && w.j <= bisJahr)) { const s = `${w.von}\u0000${w.nach}`; je.set(s, (je.get(s) || 0) + 1); }
+    return [...je].map(([s, n]) => { const [von, nach] = s.split("\u0000"); return { von, nach, n }; });
+  }
+
+  let spiel = 0;
+  function anhalten() { clearInterval(spiel); spiel = 0; const b = $("#kartenspiel"); if (b) b.textContent = "Zeitreise abspielen"; }
+  /** Lässt die Jahre durchlaufen; die Karte bleibt dabei verschiebbar. */
+  function spielen() {
+    if (spiel) { anhalten(); return; }
+    const regler = $("#kartenjahr");
+    const [von, bis] = [Number(regler.min), Number(regler.max)];
+    let j = z.kartenjahr && z.kartenjahr < bis ? z.kartenjahr : von;
+    const schritt = Math.max(1, Math.round((bis - von) / 180));
+    $("#kartenspiel").textContent = "Anhalten";
+    spiel = setInterval(() => {
+      const r = $("#kartenjahr");
+      if (z.ansicht !== "orte" || !r) { anhalten(); return; }
+      j = Math.min(bis, j + schritt);
+      z.kartenjahr = j >= bis ? null : j;
+      r.value = j;
+      $("#kartenjahrwert").textContent = j;
+      zeichneKarte();
+      if (j >= bis) anhalten();
+    }, 90);
+  }
+
   function kartePassend() { z.karte = ausschnitt($("#karte")); }
 
   function zeichneKarte(el = $("#karte"), sicht = z.karte, bisJahr = z.kartenjahr) {
@@ -116,10 +151,19 @@ export function werkstatt(k) {
       belegt.push([frei[0], frei[1], frei[0] + breite, frei[1] + 18]);
       return `<text class="sb-ortsname" x="${frei[0] + breite / 2}" y="${frei[1] + 14}" text-anchor="middle">${esc(o.name)}</text>`;
     }).join("");
+    const ort = new Map((z.orteDaten || []).filter((o) => o.lage).map((o) => [o.name, o.lage]));
+    const linien = el.id === "karte" && z.wege ? `<g class="sb-wege">${wege(bisJahr).map((w) => {
+      const [a, b] = [ort.get(w.von), ort.get(w.nach)];
+      if (!a || !b) return "";
+      const [ax, ay] = nachWelt(a.b, a.l), [bx, by] = nachWelt(b.b, b.l);
+      const [x1, y1, x2, y2] = [ax * s - ox, ay * s - oy, bx * s - ox, by * s - oy];
+      // Leichter Bogen, damit Hin- und Rückweg nebeneinander liegen.
+      return `<path d="M${x1} ${y1}Q${(x1 + x2) / 2 - (y2 - y1) * 0.16} ${(y1 + y2) / 2 + (x2 - x1) * 0.16} ${x2} ${y2}" stroke-width="${Math.min(7, 1 + Math.sqrt(w.n))}"><title>${esc(w.von)} nach ${esc(w.nach)}: ${mehrzahl(w.n, "Person", "Personen")}</title></path>`;
+    }).join("")}</g>` : "";
     // Maßstab: runde Strecke zwischen 60 und 150 Pixeln
     const kmProPixel = (40075 * Math.cos(vonWelt(x, y)[0] * GRAD)) / s;
     const km = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((d) => d / kmProPixel > 60) || 5000;
-    $(".sb-kartenebene", el).innerHTML = `<svg width="${B}" height="${H}"><g class="sb-gitter">${gitter}</g>${kreise.map((o) => `<circle class="sb-ortspunkt${o.name === z.ort ? " ist-gewaehlt" : ""}" data-ort="${esc(o.name)}" data-n="${o.n}" cx="${o.px}" cy="${o.py}" r="${o.r}"><title>${esc(o.name)}: ${mehrzahl(o.n, "Person", "Personen")}</title></circle>`).join("")}${namen}</svg>
+    $(".sb-kartenebene", el).innerHTML = `<svg width="${B}" height="${H}"><g class="sb-gitter">${gitter}</g>${linien}${kreise.map((o) => `<circle class="sb-ortspunkt${o.name === z.ort ? " ist-gewaehlt" : ""}" data-ort="${esc(o.name)}" data-n="${o.n}" cx="${o.px}" cy="${o.py}" r="${o.r}"><title>${esc(o.name)}: ${mehrzahl(o.n, "Person", "Personen")}</title></circle>`).join("")}${namen}</svg>
       <div class="sb-massstab" style="width:${km / kmProPixel}px">${km} km</div>${z.kacheln && z.kachelfehler ? '<div class="sb-herkunft">Die Landkarte ist gerade nicht erreichbar.</div>' : echt ? '<div class="sb-herkunft">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a></div>' : ""}`;
   }
   /** Kartenbilder bleiben beim Verschieben stehen und werden nur neu ausgerichtet, sonst flackert es. */
@@ -429,7 +473,7 @@ export function werkstatt(k) {
     protokollblock, protokollieren, onlineSuchen, berichtErstellen,
     /** Liefert true, wenn der Klick hierher gehörte. */
     klick(d) {
-      if (d.karte) { if (d.karte === "alles") { kartePassend(); zeichneKarte(); } else karteZoomen(d.karte === "plus" ? 1.6 : 1 / 1.6); }
+      if (d.karte) { if (d.karte === "spielen") spielen(); else if (d.karte === "alles") { kartePassend(); zeichneKarte(); } else karteZoomen(d.karte === "plus" ? 1.6 : 1 / 1.6); }
       else if (d.ort) ortOeffnen(d.ort);
       else if (d.werk) WERK[d.werk](d.wert);
       else if (d.werkzeug) { z.werkzeug = d.werkzeug; zeigeWerkzeuge(); $(".sb-liste").scrollTop = 0; }
@@ -438,7 +482,8 @@ export function werkstatt(k) {
       return true;
     },
     eingabe(f) {
-      if (f.id === "kartenjahr") { z.kartenjahr = f.value === f.max ? null : Number(f.value); $("#kartenjahrwert").textContent = f.value; zeichneKarte(); }
+      if (f.id === "wege") { z.wege = f.checked; zeichneKarte(); }
+      else if (f.id === "kartenjahr") { anhalten(); z.kartenjahr = f.value === f.max ? null : Number(f.value); $("#kartenjahrwert").textContent = f.value; zeichneKarte(); }
       else if (f.id === "kacheln") { z.kacheln = f.checked; Object.assign(z, { kachelfehler: false, kachelgeladen: false }); k.kartenwunsch(f.checked); z.karte.s = einrasten(z.karte.s); zeichneKarte(); }
       else if (f.id === "quellensuche") { z.quellensuche = f.value; const s = f.selectionStart; zeigeQuellen(); const n = $("#quellensuche"); n.focus(); n.setSelectionRange(s, s); }
       else if (f.id === "glossarsuche") { z.glossarsuche = f.value; $("#glossar").innerHTML = glossarliste(); }

@@ -489,6 +489,33 @@ sup + sup::before { content: ", "; }
 .sb-nachkomme { margin-top: 9px; }
 .sb-nachkomme p { margin: 0; }
 
+/* ---------- Lesepult ---------- */
+/* Zum Lesen zählt jeder Zentimeter, deshalb macht das Personenblatt hier Platz. */
+@media (min-width: 961px) { .sb-werk[data-ansicht="lesepult"] .sb-blatt { display: none; } .sb-werk[data-ansicht="lesepult"] .sb-ansicht { grid-column: 2 / -1; } }
+.sb-pult { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1.5fr) minmax(290px, 1fr); }
+.sb-pultkopf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 8px 18px; border-bottom: 1px solid var(--rand); }
+.sb-pultflaeche { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--rand); }
+.sb-scan { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #2b2f31; cursor: grab; touch-action: none; user-select: none; }
+.sb-scan:active { cursor: grabbing; }
+.sb-scan img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 50% 50%; pointer-events: none; }
+.sb-scan iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+/* Abgedunkelt wird alles außer der Zeile unter dem Mauszeiger. */
+.sb-lineal { position: absolute; left: 0; right: 0; top: 50%; height: 64px; transform: translateY(-50%); box-shadow: 0 0 0 4000px #0009; pointer-events: none; }
+.sb-scanknoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-top: 1px solid var(--rand); }
+.sb-scanknoepfe .sb-knopf { min-height: 36px; padding: 4px 11px; font-size: .9rem; }
+.sb-scanknoepfe .sb-knopf[aria-pressed="true"] { border-color: var(--akzent); background: var(--gewaehlt); }
+.sb-scanknoepfe input { width: 96px; accent-color: var(--akzent); }
+.sb-pultseite { min-width: 0; overflow: auto; padding: 14px 18px 40px; }
+.sb-pultseite #pulttext { min-height: 34dvh; font: 1.12rem/1.7 var(--titelschrift); }
+.sb-pultseite h3 { margin: 28px 0 4px; padding-top: 16px; border-top: 1px solid var(--rand); font: 500 1.3rem/1.25 var(--titelschrift); }
+.sb-lesarten { display: grid; grid-template-columns: 1fr; margin: 10px 0 0; padding: 0; list-style: none; }
+.sb-lesarten li { padding: 3px 0; border-top: 1px solid var(--zart); }
+.sb-lesarten .sb-link { font: 500 1.12rem var(--titelschrift); }
+.sb-wege path { fill: none; stroke: var(--messing); stroke-opacity: .55; stroke-linecap: round; }
+.sb-fassungen { max-height: 40dvh; margin: 14px 0; padding: 0; overflow: auto; border: 0; }
+.sb-fassungen legend { font-weight: 700; }
+.sb-fassungen label { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--zart); cursor: pointer; }
+
 /* ---------- Assistent ---------- */
 .sb-hinweisgruppe { margin-top: 30px; }
 .sb-hinweisgruppe h3 { margin: 0; font: 500 1.35rem/1.25 var(--titelschrift); }
@@ -621,6 +648,12 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-leiste { padding-inline: 14px; }
 }
 @media (max-width: 960px) {
+  .sb-pult { display: block; overflow: auto; }
+  .sb-pultflaeche { height: 52dvh; border-right: 0; border-bottom: 1px solid var(--rand); }
+  .sb-pultflaeche .sb-scanknoepfe { flex-wrap: nowrap; overflow-x: auto; }
+  .sb-pultflaeche .sb-scanknoepfe > * { flex: none; }
+  .sb-pultseite { overflow: visible; }
+  .sb-pultseite #pulttext { min-height: 26dvh; }
   .sb-start { grid-template-columns: 1fr; min-height: 0; }
   .sb-start > div:first-child { width: auto; margin: 0; padding: 40px 20px 32px; }
   .sb-start__bild { padding: 22px; }
