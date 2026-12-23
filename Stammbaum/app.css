@@ -489,6 +489,85 @@ sup + sup::before { content: ", "; }
 .sb-nachkomme { margin-top: 9px; }
 .sb-nachkomme p { margin: 0; }
 
+/* ---------- Erzählen und Vergleichen ---------- */
+.sb-kartenleiste + p { margin-top: 14px; }
+.sb-jahrzehnt { border-top: 1px solid var(--zart); padding: 10px 0; }
+.sb-jahrzehnt summary { font: 500 1.35rem/1.3 var(--titelschrift); cursor: pointer; }
+.sb-jahrzehnt summary .sb-leise { font: 400 1rem var(--schrift); }
+.sb-jahrzehnt ol { margin: 6px 0 0; padding: 0; list-style: none; }
+.sb-jahrzehnt li { display: grid; grid-template-columns: 4rem 1fr; gap: 14px; padding: 4px 0; border: 0; }
+.sb-jahrzehnt li > span { color: var(--messing); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.sb-jahrzehnt li.ist-welt > div { color: var(--leise); font-style: italic; }
+.sb-jahrzehnt .sb-link { display: inline; min-height: 0; padding: 0; text-align: left; }
+.sb-kartenleiste select { min-height: 38px; padding: 4px 10px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); }
+.sb-vorfuehrung { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0e3b44; color: #eef5f4; }
+.sb-vorfuehrung[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.sb-buehne { display: grid; align-items: center; min-height: 0; padding: 4vmin 7vw; overflow: auto; cursor: pointer; }
+.sb-folie h2 { margin: 0; font: 500 clamp(2.2rem, 7vmin, 5.6rem)/1.05 var(--titelschrift); overflow-wrap: anywhere; }
+.sb-folie--titel { text-align: center; }
+.sb-folie--titel p { margin-top: 3vmin; font-size: clamp(1.1rem, 3vmin, 2.2rem); color: #a9c9cb; }
+.sb-folie.mit-bild { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 6vw; align-items: center; }
+.sb-folie img { width: 100%; max-height: 74dvh; object-fit: contain; }
+.sb-folienbezug { margin-bottom: 1.5vmin; font-size: clamp(1.1rem, 3vmin, 2.1rem); color: #f0a08a; }
+.sb-folienjahre { margin-top: 1.5vmin; font: 500 clamp(1.3rem, 4vmin, 2.9rem)/1.2 var(--titelschrift); color: #a9c9cb; font-variant-numeric: lining-nums; }
+.sb-folientext { max-width: 46ch; margin-top: 3.4vmin; font-size: clamp(1.1rem, 2.9vmin, 2.1rem); line-height: 1.5; }
+.sb-folienort { margin-top: 3vmin; font-size: clamp(1rem, 2.3vmin, 1.6rem); color: #a9c9cb; }
+.sb-folienleiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; background: #0a2d34; }
+.sb-folienleiste button { min-height: 40px; padding: 4px 16px; border: 1px solid #3a727d; border-radius: 6px; background: none; color: inherit; font-weight: 700; cursor: pointer; }
+.sb-folienleiste button:hover:enabled { background: #ffffff1a; }
+.sb-folienleiste button:disabled { opacity: .35; }
+.sb-vorfuehrung :focus-visible { outline-color: #f0a08a; }
+.sb-folienzahl { margin: 0 auto 0 10px; color: #a9c9cb; }
+.sb-landkarte--wander { height: clamp(320px, calc(100dvh - 400px), 720px); margin-top: 12px; cursor: default; touch-action: auto; }
+.sb-landkarte--wander canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#wanderjahr { flex: 1 1 160px; max-width: 420px; }
+.sb-wanderjahr { min-width: 4ch; padding-top: 7px; font: 700 1.5rem/1 var(--titelschrift); font-variant-numeric: lining-nums tabular-nums; }
+.sb-landkarte--wander + .sb-legende { position: static; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0 0; padding: 0; }
+.sb-legende i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 50%; }
+.sb-wandertext { min-height: 3.2em; margin-top: 8px; }
+.sb-zuege, .sb-marken { margin: 8px 0; padding: 0; list-style: none; }
+.sb-zuege li, .sb-marken li { display: grid; grid-template-columns: 4rem 1fr; gap: 12px; padding: 4px 0; border: 0; }
+.sb-zuege li > span, .sb-marken li > span { color: var(--messing); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.sb-zuege .sb-link, .sb-marken .sb-link { display: inline; min-height: 0; padding: 0; text-align: left; }
+.sb-hinweiskasten { margin-bottom: 20px; padding: 14px 18px; border: 1px solid var(--messing); border-radius: 6px; background: var(--feld); }
+.sb-interview { max-width: 720px; margin-top: 18px; padding: 20px 24px 24px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); }
+.sb-interview.laeuft { border-color: var(--messing); }
+.sb-interview select { min-height: 38px; padding: 4px 10px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); font: inherit; max-width: 100%; }
+.sb-interviewfrage { min-height: 2.5em; margin: 18px 0 14px; color: var(--text); font: 500 clamp(1.6rem, 3.4vw, 2.3rem)/1.22 var(--titelschrift); }
+.sb-interview .sb-knoepfe { align-items: center; }
+.sb-aufnahme + .sb-feld { margin-top: 18px; }
+.sb-interview + h3 { margin-top: 28px; }
+.sb-aufnahme { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--zart); }
+.sb-aufnahmezeit { min-width: 4.4ch; font-size: 1.4rem; font-variant-numeric: lining-nums tabular-nums; }
+.sb-pegel { width: 90px; height: 8px; border-radius: 4px; background: var(--zart); overflow: hidden; }
+.sb-pegel i { display: block; width: 0; height: 100%; background: var(--messing); }
+.sb-aufnahmeleiste { position: fixed; z-index: 60; right: 20px; bottom: 20px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 6px; background: #a5402d; color: #fff; font-weight: 700; cursor: pointer; }
+.sb-aufnahmeleiste i { display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: #fff; }
+.sb-ton { width: 100%; padding: 16px; }
+.sb-ton audio { width: 100%; }
+.sb-ton .sb-marken { max-height: 46dvh; overflow: auto; }
+.sb-posterwahl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 18px; max-width: 900px; }
+.sb-postervorschau { max-width: 980px; margin-top: 18px; }
+.sb-postervorschau svg { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px var(--rand); }
+.sb-kalendervorschau { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; max-width: 1100px; margin-top: 20px; }
+.sb-kalendervorschau svg { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px var(--rand); }
+.sb-quizbild { display: block; max-width: 100%; max-height: 38dvh; margin-top: 14px; border-radius: 4px; }
+.sb-antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.sb-quizantwort { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 58px; padding: 14px 18px; border: 1px solid var(--rand); border-radius: 6px; background: var(--flaeche); color: var(--text); font-size: 1.08rem; text-align: left; cursor: pointer; }
+.sb-quizantwort:hover:enabled { border-color: var(--akzent); }
+.sb-quizantwort span { flex: none; font-size: .86rem; font-weight: 700; }
+.sb-quizantwort.ist-richtig { border-color: var(--akzent); background: var(--tipp); font-weight: 700; }
+.sb-quizantwort.ist-falsch { border-color: var(--warn); background: var(--warnfeld); }
+.sb-quizantwort.ist-aus { opacity: .6; }
+.sb-rang { margin: 0 0 18px; padding-left: 1.4em; font-size: 1.1rem; line-height: 1.8; }
+.sb-abgleich li { display: flex; gap: 12px; align-items: baseline; }
+.sb-abgleich input { flex: none; width: 18px; height: 18px; accent-color: var(--akzent); }
+.sb-abgleich select { flex: none; min-height: 36px; padding: 3px 8px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); color: var(--text); }
+.sb-abgleich .sb-link { display: inline; min-height: 0; padding: 0; text-align: left; }
+.sb-liste form h3 { margin: 30px 0 2px; font: 500 1.35rem/1.25 var(--titelschrift); }
+/* Viele Bereiche passen auf niedrige Bildschirme nur, wenn sie zusammenrücken. */
+@media (min-width: 961px) and (max-height: 920px) { .sb-reiter button { padding: 5px 2px 4px; gap: 0; font-size: .8rem; } .sb-reiter svg { width: 21px; height: 21px; } }
+
 /* ---------- Lesepult ---------- */
 /* Zum Lesen zählt jeder Zentimeter, deshalb macht das Personenblatt hier Platz. */
 @media (min-width: 961px) { .sb-werk[data-ansicht="lesepult"] .sb-blatt { display: none; } .sb-werk[data-ansicht="lesepult"] .sb-ansicht { grid-column: 2 / -1; } }
@@ -648,6 +727,13 @@ label.sb-feld { display: block; font-size: .86rem; color: var(--leise); }
   .sb-leiste { padding-inline: 14px; }
 }
 @media (max-width: 960px) {
+  .sb-antworten { grid-template-columns: 1fr; }
+  .sb-aufnahmeleiste { bottom: 84px; }
+  .sb-interview { padding: 16px; }
+  .sb-landkarte--wander { height: 46dvh; }
+  .sb-folie.mit-bild { grid-template-columns: 1fr; gap: 20px; }
+  .sb-folie.mit-bild img { max-height: 36dvh; }
+  .sb-abgleich li { flex-wrap: wrap; }
   .sb-pult { display: block; overflow: auto; }
   .sb-pultflaeche { height: 52dvh; border-right: 0; border-bottom: 1px solid var(--rand); }
   .sb-pultflaeche .sb-scanknoepfe { flex-wrap: nowrap; overflow-x: auto; }

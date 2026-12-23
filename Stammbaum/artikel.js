@@ -156,7 +156,7 @@ export function entwurf(baum, id) {
 }
 
 /** Allgemein bekannte Daten zur deutschen Geschichte als Einordnung. */
-const EREIGNISSE = [[1789, "Beginn der Französischen Revolution"], [1806, "Schlacht bei Jena und Auerstedt, Ende des Heiligen Römischen Reiches"], [1813, "Völkerschlacht bei Leipzig"], [1815, "Wiener Kongress; Naumburg und Umgebung kommen an Preußen"], [1848, "Revolution in den deutschen Staaten"], [1871, "Gründung des Deutschen Reiches"], [1914, "Beginn des Ersten Weltkriegs"], [1918, "Kriegsende und Novemberrevolution"], [1923, "Höhepunkt der Inflation"], [1933, "Machtübernahme der Nationalsozialisten"], [1939, "Beginn des Zweiten Weltkriegs"], [1945, "Ende des Zweiten Weltkriegs"], [1949, "Gründung der Bundesrepublik und der DDR"], [1961, "Bau der Berliner Mauer"], [1989, "Fall der Berliner Mauer"], [1990, "Deutsche Einheit"]];
+export const EREIGNISSE = [[1789, "Beginn der Französischen Revolution"], [1806, "Schlacht bei Jena und Auerstedt, Ende des Heiligen Römischen Reiches"], [1813, "Völkerschlacht bei Leipzig"], [1815, "Wiener Kongress; Naumburg und Umgebung kommen an Preußen"], [1848, "Revolution in den deutschen Staaten"], [1871, "Gründung des Deutschen Reiches"], [1914, "Beginn des Ersten Weltkriegs"], [1918, "Kriegsende und Novemberrevolution"], [1923, "Höhepunkt der Inflation"], [1933, "Machtübernahme der Nationalsozialisten"], [1939, "Beginn des Zweiten Weltkriegs"], [1945, "Ende des Zweiten Weltkriegs"], [1949, "Gründung der Bundesrepublik und der DDR"], [1961, "Bau der Berliner Mauer"], [1989, "Fall der Berliner Mauer"], [1990, "Deutsche Einheit"]];
 export function zeitgeschichte(baum, id) {
   const [g, t] = [baum.geburtsjahr(id), baum.todesjahr(id)];
   if (!g) return "";
@@ -224,3 +224,12 @@ export function familienbuch(baum, { titel, meta, folge, liste, bild, portraet }
 
 export const kurzfassung = (baum, a, laenge = 180) => { const t = klartext(baum, a.text).replace(/\s+/g, " "); return t.length > laenge ? `${t.slice(0, laenge).replace(/\s\S*$/, "")} …` : t; };
 export const personZeile = (p) => [langname(p), lebenszeit(p)].filter(Boolean).join(", ");
+
+/** Kurzfassung in ganzen Sätzen: aus der Biographie, sonst aus den eingetragenen Daten. */
+export function kurztext(baum, id, laenge) {
+  const bio = [...baum.artikel.values()].find((a) => a.person_id === id && a.text.trim());
+  const text = klartext(baum, (bio ? bio.text : entwurf(baum, id)).split(/\n\n(?:Weitere Stationen|## )/)[0]).replace(/\*\*/g, "").split(/\n+/).filter((t) => t.trim()).join(" ");
+  let kurz = "";
+  for (const s of text.match(/[^.!?]+(?:\d{1,2}\.\s[^.!?]+)*[.!?]+/g) || [text]) { if (kurz.length + s.length > laenge && kurz) break; kurz += s; }
+  return kurz.trim();
+}

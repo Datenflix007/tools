@@ -68,8 +68,8 @@ export function werkstatt(k) {
    * Ausschnitt, der die Orte zeigt. Ohne `alle` entscheiden die meistgenannten Orte,
    * damit einzelne weit entfernte Orte die Heimatgegend nicht zu einem Punkt schrumpfen lassen.
    */
-  function ausschnitt(el, { alle = false } = {}) {
-    const punkte = (z.orteDaten || []).filter((o) => o.lage && o.personen).map((o) => ({ n: o.personen, p: nachWelt(o.lage.b, o.lage.l) }));
+  function ausschnitt(el, { alle = false, punkte = null } = {}) {
+    punkte ??= (z.orteDaten || []).filter((o) => o.lage && o.personen).map((o) => ({ n: o.personen, p: nachWelt(o.lage.b, o.lage.l) }));
     const [B, H] = [el?.clientWidth || 800, el?.clientHeight || 420];
     if (!punkte.length) { const [x, y] = nachWelt(51, 11); return { x, y, s: 256 * 2 ** 6 }; }
     let x0, x1, y0, y1;
@@ -209,7 +209,8 @@ export function werkstatt(k) {
     if (!el || !el.clientWidth) return;
     zeichneKarte(el, ausschnitt(el, { alle: true }), null);
   }
-  function alleKartenZeichnen() { zeichneKarte(); zeichneUebersicht(); }
+  const auffrischen = [];
+  function alleKartenZeichnen() { zeichneKarte(); zeichneUebersicht(); auffrischen.forEach((f) => f()); }
   // Seitenleiste auf, Fenster gedreht: Ausschnitt neu berechnen, damit weiter alle Orte zu sehen sind.
   const beobachter = typeof ResizeObserver === "function" ? new ResizeObserver(() => zeichneUebersicht()) : null;
   function uebersichtZeichnen() {
@@ -340,9 +341,10 @@ export function werkstatt(k) {
         const n = [...gruppen.values()].reduce((a, l) => a + l.length, 0);
         return `<p>${mehrzahl(n, "Blutsverwandter", "Blutsverwandte")} von ${esc(vollname(k.person(von)))}. Wähle rechts eine andere Person, dann rechnet die Liste aus ihrer Sicht.</p>${[...gruppen].map(([w, l]) => [w, l, koeffizient(z.baum, von, l[0])]).sort((a, b) => b[2] - a[2] || a[0].localeCompare(b[0], "de", { numeric: true })).map(([w, l]) => `<details class="sb-quellgruppe"${l.length < 5 ? " open" : ""}><summary><b>${esc(w)}</b> <span class="sb-leise">${l.length}</span></summary><ul>${l.map((id) => `<li>${personenknopf(id)} <span class="sb-leise">${esc(lebenszeit(k.person(id)))}</span></li>`).join("")}</ul></details>`).join("")}`;
       },
-      austausch: () => `<ul><li class="sb-zeile"><span><b>Zweiten Stammbaum dazuholen</b><br><span class="sb-leise">Fügt eine andere Stammbaum- oder GEDCOM-Datei in diesen Stammbaum ein. Doppelte Personen findest du danach unter „Forschen“.</span></span><button class="sb-knopf" data-werk="dazu">Datei wählen</button></li>
+      austausch: () => `<ul><li class="sb-zeile"><span><b>Mit einer anderen Datei vergleichen</b><br><span class="sb-leise">Zeigt, was dort neu oder anders ist, und übernimmt nur, was du auswählst.</span></span><button class="sb-knopf" data-reiter="vergleich">Vergleichen</button></li><li class="sb-zeile"><span><b>Zweiten Stammbaum dazuholen</b><br><span class="sb-leise">Fügt eine andere Stammbaum- oder GEDCOM-Datei in diesen Stammbaum ein. Doppelte Personen findest du danach unter „Forschen“.</span></span><button class="sb-knopf" data-werk="dazu">Datei wählen</button></li>
         <li class="sb-zeile"><span><b>Geburtstage in den Kalender</b><br><span class="sb-leise">Kalenderdatei (.ics) für Handy, Outlook oder Google</span></span><button class="sb-knopf" data-werk="ics">Erstellen</button></li>
         <li class="sb-zeile"><span><b>Personenliste als Tabelle</b><br><span class="sb-leise">CSV für Excel oder LibreOffice</span></span><button class="sb-knopf" data-werk="csv">Erstellen</button></li>
+        <li class="sb-zeile"><span><b>Kopie mit Passwort</b><br><span class="sb-leise">Verschlüsselte Datei für Cloud, E-Mail oder USB-Stick</span></span><button class="sb-knopf" data-tun="tresor">Erstellen</button></li>
         <li class="sb-zeile"><span><b>GEDCOM für andere Programme</b><br><span class="sb-leise">Alle Personen, ohne Bilder und Dokumente</span></span><button class="sb-knopf" data-tun="ged-alle">Erstellen</button></li></ul>`
     }[z.werkzeug];
     setzen(`<h2>Werkzeuge</h2><div class="sb-knoepfe" role="group" aria-label="Werkzeug">${Object.entries(WERKZEUGE).map(([w, t]) => `<button class="sb-wort" data-werkzeug="${w}" aria-pressed="${w === z.werkzeug}">${t}</button>`).join("")}</div><div class="sb-werkzeuginhalt">${inhalt()}</div>`);
@@ -470,6 +472,7 @@ export function werkstatt(k) {
   return {
     ansichten: { orte: zeigeOrte, quellen: zeigeQuellen, werkzeuge: zeigeWerkzeuge },
     ortsuebersicht, uebersichtZeichnen,
+    karten: { lage, nachWelt, ausschnitt, kachelnLegen, auffrischen },
     protokollblock, protokollieren, onlineSuchen, berichtErstellen,
     /** Liefert true, wenn der Klick hierher gehörte. */
     klick(d) {

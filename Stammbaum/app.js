@@ -4,7 +4,7 @@ import { beispielFuellen } from "./beispiel.js";
 import { DARSTELLUNGEN, FARBEN, LINIENARTEN, STILE, VERSCHIEBBAR, linienpfad, zeichnen } from "./darstellung.js";
 import { GEWICHTE, STRITTIG, abwaegen, doppelungen, freitextVerstehen, geburtSchaetzen, koeffizient, verwandtschaft, zusammenfuehren } from "./klug.js";
 import { ABFRAGEFELDER, SQL_BEISPIELE, VERGLEICHE, abfragen, alsCsv, jahrestage, sqlLesen, statistik } from "./auswertung.js";
-import { PAPIER, alsHtml, alsPdf, artikelInhalt, buchInhalt, exportkopie, teilbaumBytes, textAlsHtml } from "./export.js";
+import { pdfLaden, PAPIER, alsHtml, alsPdf, artikelInhalt, buchInhalt, exportkopie, teilbaumBytes, textAlsHtml } from "./export.js";
 import { ARTEN, artikelSeite, entwurf, kiBiographie, kurzfassung, namenVerknuepfen, textZuHtml, verweise, zeitgeschichte } from "./artikel.js";
 import { fragenVorschlagen, fragenZu, kiAntwortLesen, kiAuftrag, vorfahrenAbstand } from "./fragen.js";
 import { lesansicht } from "./lesen.js";
@@ -12,6 +12,10 @@ import { werkstatt } from "./werkstatt.js";
 import { assistent } from "./assistent.js";
 import { lesepult } from "./lesepult.js";
 import { fassungen } from "./fassungen.js";
+import { erzaehlen } from "./erzaehlen.js";
+import { istTon, markenVon, uhr } from "./interview.js";
+import { abgleich } from "./abgleich.js";
+import { abschliessen, aufschliessen, istTresor } from "./tresor.js";
 import { uebernehmen } from "./zusammen.js";
 import { esc, langname, vollname, lebenszeit, mehrzahl, kuerzen as textKuerzen } from "./text.js";
 
@@ -59,10 +63,18 @@ function fragen({ titel, inhalt = "", knopf, senden, gefahr = false, breit = fal
     const formular = $("form", dialog);
     let ergebnis = null;
     vorbereiten?.(formular);
-    formular.addEventListener("submit", (ereignis) => {
+    let laeuft = false;
+    formular.addEventListener("submit", async (ereignis) => {
       ereignis.preventDefault();
+      if (laeuft) return;
       try {
-        ergebnis = senden ? senden(Object.fromEntries(new FormData(formular))) ?? true : true;
+        let antwort = senden ? senden(Object.fromEntries(new FormData(formular))) : true;
+        if (antwort instanceof Promise) {
+          laeuft = true;
+          try { antwort = await antwort; } finally { laeuft = false; }
+          if (!formular.isConnected || !dialog.open) return;
+        }
+        ergebnis = antwort ?? true;
         dialog.close();
       } catch (fehler) {
         const feld = $(".sb-fehler", dialog);
@@ -139,6 +151,7 @@ async function sqlBereit() {
 }
 
 async function darfErsetzen() {
+  if (erzaehler.aufnahme()) { melden("Beende zuerst die laufende Aufnahme."); return false; }
   if (z.baum && !z.offen) return true;
   const name = z.baum ? z.name : (await merker.lesen("entwurf"))?.name;
   if (!name) return true;
@@ -164,6 +177,7 @@ function anordnungLesen() {
 }
 
 function baumEinsetzen(baum, { name, handle = null, stand = 0, offen = false, probe = false }) {
+  vergleicher.schliessen();
   clearTimeout(entwurfsUhr);
   z.baum?.schliessen();
   bilderLeeren();
@@ -181,8 +195,12 @@ function baumEinsetzen(baum, { name, handle = null, stand = 0, offen = false, pr
 async function dateiLaden(datei, handle = null) {
   try {
     const sql = await sqlBereit();
-    const bytes = new Uint8Array(await datei.arrayBuffer());
+    const roh = new Uint8Array(await datei.arrayBuffer());
     if (!(await darfErsetzen())) return;
+    const bytes = await entsperren(roh);
+    if (!bytes) return;
+    // Beim Speichern soll die geschützte Datei nicht offen überschrieben werden.
+    if (bytes !== roh) { datei = new File([], datei.name.replace(/\.[^.]+$/, ".sqlite"), { lastModified: Date.now() }); handle = null; }
     const istSqlite = new TextDecoder("latin1").decode(bytes.slice(0, 15)) === "SQLite format 3";
     if (!istSqlite && /\.(ged|gedcom)$/i.test(datei.name)) {
       const baum = new Stammbaum(sql);
@@ -387,6 +405,7 @@ async function zeigeStart() {
     <section class="sb-erklaerung">
       <div><h2>Die Datei gehört dir</h2><p>Der Stammbaum ist eine SQLite-Datenbank auf deinem Gerät. Die Seite lädt sie nirgendwohin hoch. Leg Sicherungskopien an, denn eine zweite Fassung gibt es sonst nicht.</p></div>
       <div><h2>Speichern je nach Browser</h2><p>Chrome und Edge am Computer schreiben direkt in deine Datei zurück. In Firefox, Safari und am Handy lädst du beim Speichern eine neue Fassung herunter und öffnest beim nächsten Mal diese.</p></div>
+      <div><h2>Auch ohne Internet</h2><p>Nach dem ersten Besuch öffnet sich die Seite auch ohne Verbindung, etwa im Lesesaal eines Archivs. Nur der Kartenhintergrund und die Links zu Datenbanken brauchen Internet.</p></div>
       <div><h2>Umstieg von anderen Programmen</h2><p>GEDCOM-Dateien (.ged) aus anderen Ahnenprogrammen kannst du direkt öffnen. Exportieren geht ebenso, auf Wunsch ohne die Daten lebender Personen.</p></div>
       <p class="sb-fusszeile"><a href="https://datenflix007.github.io/">Zur Webseite von Datenflix007</a><button class="sb-link" data-tun="thema">Hell oder dunkel</button></p>
     </section>`;
@@ -404,6 +423,7 @@ const REITER = {
   quellen: ["Quellen", "M4 5c3-1.500 6-1 8 1 2-2 5-2.500 8-1v14c-3-1.500-6-1-8 1-2-2-5-2.500-8-1zM12 6v14"],
   artikel: ["Artikel", "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"],
   medien: ["Medien", "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.010"],
+  erzaehlen: ["Erzählen", "M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5"],
   lesepult: ["Lesepult", "M3 4h8v13H3zM5.500 7.500h3M5.500 10.500h3M14 6h7M14 10h7M14 14h4M5 21l3-4M9 21l-1-4"],
   assistent: ["Assistent", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.700.600 1 1.300 1 2.100h5c0-.800.300-1.500 1-2.100A6 6 0 0 0 12 3z"],
   weiter: ["Forschen", "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21"],
@@ -468,6 +488,8 @@ function zeigeAnsicht({ zentrieren = false } = {}) {
   else if (z.ansicht === "personen") zeigePersonen();
   else if (z.ansicht === "assistent") helfer.zeigen();
   else if (z.ansicht === "lesepult") pult.zeigen();
+  else if (z.ansicht === "erzaehlen") erzaehler.zeigen();
+  else if (z.ansicht === "vergleich") vergleicher.zeigen();
   else if (werk.ansichten[z.ansicht]) werk.ansichten[z.ansicht]();
   else if (z.ansicht === "ueberblick") zeigeUeberblick();
   else if (z.ansicht === "ereignisse") zeigeEreignisse();
@@ -831,7 +853,8 @@ const BEFEHLE = [
   ["Exportieren als PDF oder HTML", () => exportieren(), "Datei"], ["Familienbuch erstellen", () => textExport("buch"), "Datei"], ["SQL-Abfrage", () => { z.sql ??= Object.values(SQL_BEISPIELE)[0]; reiterWaehlen("abfragen"); }, "Abfragen"],
   ["Hell oder dunkel umschalten", () => themaWechseln(), "Aussehen"], ["Angaben zum Stammbaum", () => stammdatenBearbeiten(), "Datei"], ["Diese Person bearbeiten", () => AKTIONEN.bearbeiten(), "Bearbeiten"], ["Diese Person online suchen", () => werk.onlineSuchen(), "Forschen"],
   ...[["datum", "Datum umrechnen"], ["alter", "Geburtstag aus dem Alter"], ["feste", "Festtage und Sonntage"], ["glossar", "Glossar"], ["berichte", "Berichte"], ["verwandte", "Alle Verwandten"], ["austausch", "Zweiten Stammbaum dazuholen"]].map(([w, t]) => [t, () => { z.werkzeug = w; reiterWaehlen("werkzeuge"); }, "Werkzeuge"]),
-  ...[["hinweise", "Hinweise prüfen"], ["archiv", "Archivbesuch planen"], ["auslesen", "Kirchenbucheintrag auslesen"], ["fragen", "Frage stellen"]].map(([w, t]) => [t, () => { z.assistent = w; reiterWaehlen("assistent"); }, "Assistent"])
+  ...[["hinweise", "Hinweise prüfen"], ["archiv", "Archivbesuch planen"], ["auslesen", "Kirchenbucheintrag auslesen"], ["fragen", "Frage stellen"]].map(([w, t]) => [t, () => { z.assistent = w; reiterWaehlen("assistent"); }, "Assistent"]),
+  ["Vorführung für die Familie", () => { z.erzaehlteil = "vorfuehren"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ...[["wanderung", "Wanderungskarte der Vorfahren"], ["interview", "Interview aufnehmen"], ["poster", "Wandposter gestalten"], ["quiz", "Familienquiz spielen"], ["kalender", "Familienkalender drucken"], ["schilder", "Namensschilder fürs Familientreffen"]].map(([w, t]) => [t, () => { z.erzaehlteil = w; reiterWaehlen("erzaehlen"); }, "Erzählen"]), ["Familien-Webseite erstellen", () => { z.erzaehlteil = "webseite"; reiterWaehlen("erzaehlen"); }, "Erzählen"], ["Stammbäume vergleichen", () => reiterWaehlen("vergleich"), "Werkzeuge"], ["Kopie mit Passwort", () => tresorErstellen(), "Datei"]
 ];
 
 function reiterWaehlen(k) {
@@ -1188,7 +1211,7 @@ function bildadresse(id, spalte) {
 }
 const portraet = (personId) => (z.baum.portraetVon.has(personId) ? bildadresse(z.baum.portraetVon.get(personId), "vorschau") : "");
 const mediumTitel = (m) => m.titel || m.dateiname;
-const dateiart = (m) => (m.typ === "application/pdf" ? "PDF" : (m.dateiname.match(/\.([^.]{1,5})$/)?.[1] || "Datei").toUpperCase());
+const dateiart = (m) => (istTon(m) ? "Ton" : m.typ === "application/pdf" ? "PDF" : (m.dateiname.match(/\.([^.]{1,5})$/)?.[1] || "Datei").toUpperCase());
 
 function kachel(id) {
   const m = z.baum.medien.get(id);
@@ -1273,6 +1296,28 @@ function anhangWaehlen(quelleId = null) {
   wahl.click();
 }
 
+/** Abspieler für Aufnahmen; die Zeitmarken springen zur passenden Stelle. */
+function tonspieler(m) {
+  const s = `ton${m.id}`;
+  if (!adressen.has(s)) adressen.set(s, URL.createObjectURL(new Blob([z.baum.mediumBytes(m.id)], { type: m.typ.startsWith("audio/") ? m.typ : "audio/mpeg" })));
+  const marken = markenVon(z.baum, m.id);
+  return `<div class="sb-ton"><audio controls preload="metadata" src="${adressen.get(s)}"></audio>${marken.length ? `<ol class="sb-marken">${marken.map((x) => `<li><button class="sb-link" data-sprung="${x.s}">${uhr(x.s)}</button>${esc(x.text)}</li>`).join("")}</ol>` : ""}<button class="sb-knopf" data-mtun="marke">Marke an dieser Stelle setzen</button></div>`;
+}
+/** Aufnahmen aus dem Browser kennen ihre Länge nicht; einmal ans Ende springen, dann stimmt die Zeitleiste. */
+dialog.addEventListener("loadedmetadata", (e) => {
+  const t = e.target;
+  if (t.tagName !== "AUDIO" || t.duration !== Infinity) return;
+  t.addEventListener("durationchange", () => { t.currentTime = 0; }, { once: true });
+  t.currentTime = 1e7;
+}, true);
+dialog.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sprung]");
+  if (!b) return;
+  const t = $("audio", dialog);
+  t.currentTime = Number(b.dataset.sprung);
+  t.play().catch(() => { /* dann drückt man selbst auf Abspielen */ });
+});
+
 function mediumZeigen(id) {
   const m = z.baum.medien.get(id);
   if (!m) return;
@@ -1281,7 +1326,7 @@ function mediumZeigen(id) {
   const quellen = z.baum.q(`SELECT id, titel, fundstelle FROM quelle WHERE person_id IN (${m.personen.map(Number).join(",") || 0}) ORDER BY id`);
   dialog.classList.add("ist-breit");
   dialog.innerHTML = `<div class="sb-medium" data-id="${id}">
-    <div class="sb-medium__bild">${bild ? `<img src="${bild}" alt="${esc(mediumTitel(m))}">` : `<span class="sb-dateiart">${esc(dateiart(m))}</span>`}</div>
+    <div class="sb-medium__bild">${bild ? `<img src="${bild}" alt="${esc(mediumTitel(m))}">` : istTon(m) ? tonspieler(m) : `<span class="sb-dateiart">${esc(dateiart(m))}</span>`}</div>
     <div><h2 id="dialogTitel">${esc(mediumTitel(m))}</h2><p class="sb-leise">${esc(m.dateiname)}, ${groesse(m.groesse)}</p>
       <label class="sb-feld">Titel<input data-m="titel" value="${esc(m.titel)}"></label>
       <label class="sb-feld">Datum<input data-m="datum" value="${esc(m.datum)}" placeholder="z. B. um 1910"></label>
@@ -1336,6 +1381,14 @@ dialog.addEventListener("click", (ereignis) => {
   if (d.portraet) { z.baum.portraetSetzen(Number(d.portraet), z.baum.portraetVon.get(Number(d.portraet)) === id ? null : id); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.ab) { z.baum.mediumLoesen(id, Number(d.ab)); geaendert({ blatt: true }); mediumZeigen(id); }
   else if (d.mtun === "zu") dialog.close();
+  else if (d.mtun === "marke") {
+    const stelle = $("audio", dialog).currentTime;
+    z.baum.einfuegen("metadatum", { objekt: "medium", objekt_id: id, feld: `Zeitmarke ${uhr(stelle)}`, wert: "Neue Marke" });
+    geaendert({ blatt: true });
+    mediumZeigen(id);
+    $("audio", dialog).addEventListener("canplay", (e) => { if (e.target.duration !== Infinity) e.target.currentTime = stelle; }, { once: true });
+    melden("Marke gesetzt. Den Text dazu änderst du unten bei den Metadaten.");
+  }
   else if (d.mtun === "laden") herunterladen(z.baum.mediumBytes(id), m.dateiname, "application/octet-stream");
   else if (d.mtun === "lesen") { dialog.close(); pult.oeffnen(id); }
   else if (d.mtun === "ansehen") {
@@ -1608,6 +1661,7 @@ function waehlen(id, { zeigen = false } = {}) {
   verlaufMerken(id);
   zeigeBlatt();
   document.body.classList.add("blatt-offen");
+  if (z.ansicht === "erzaehlen") erzaehler.gewaehlt();
   if (z.ansicht === "medien" || z.ansicht === "ereignisse" || (z.ansicht === "artikel" && !z.artikel) || (z.ansicht === "weiter" && z.vorschlagFuer === "person")) zeigeAnsicht();
   if (z.ansicht !== "baum") return;
   document.querySelectorAll(".sb-baum [data-person]").forEach((k) => k.classList.toggle("ist-gewaehlt", Number(k.dataset.person) === id));
@@ -1791,8 +1845,8 @@ async function ausgeben(bauen, { format, schutz }) {
   } finally { kopie?.schliessen(); }
 }
 
-/** Fügt eine zweite Datei in den offenen Stammbaum ein. */
-function dazuholen() {
+/** Lässt eine zweite Datei wählen und liest sie, ohne den offenen Stammbaum anzurühren. */
+function zweiteDatei(weiter) {
   const wahl = document.createElement("input");
   wahl.type = "file";
   wahl.id = "zweitdatei";
@@ -1806,21 +1860,54 @@ function dazuholen() {
     if (!datei) return;
     let zweiter;
     try {
-      const bytes = new Uint8Array(await datei.arrayBuffer());
+      const bytes = await entsperren(new Uint8Array(await datei.arrayBuffer()));
+      if (!bytes) return;
       const sql = await sqlBereit();
       if (new TextDecoder("latin1").decode(bytes.slice(0, 15)) === "SQLite format 3") zweiter = new Stammbaum(sql, bytes);
       else { zweiter = new Stammbaum(sql); gedcomEinlesen(zweiter, gedcomText(bytes)); }
-      const ja = await fragen({ titel: "Stammbaum dazuholen", knopf: "Einfügen", inhalt: `<p>„${esc(datei.name)}“ enthält ${mehrzahl(zweiter.personen.size, "Person", "Personen")}. Sie kommen zu den ${mehrzahl(z.baum.personen.size, "vorhandenen Person", "vorhandenen Personen")} hinzu, nichts wird überschrieben.</p><p class="sb-leise">Wer in beiden Dateien steht, ist danach doppelt da. Unter „Forschen“ führst du die Einträge zusammen.</p>`, senden: () => true });
+      weiter(zweiter, datei.name);
+    } catch (fehler) {
+      zweiter?.schliessen();
+      await fragen({ titel: "Datei nicht gelesen", knopf: "Verstanden", inhalt: `<p>${esc(fehler.message)}</p>` });
+    }
+  });
+  wahl.click();
+}
+
+/** Fügt eine zweite Datei in den offenen Stammbaum ein. */
+function dazuholen() {
+  zweiteDatei(async (zweiter, name) => {
+    try {
+      const ja = await fragen({ titel: "Stammbaum dazuholen", knopf: "Einfügen", inhalt: `<p>„${esc(name)}“ enthält ${mehrzahl(zweiter.personen.size, "Person", "Personen")}. Sie kommen zu den ${mehrzahl(z.baum.personen.size, "vorhandenen Person", "vorhandenen Personen")} hinzu, nichts wird überschrieben.</p><p class="sb-leise">Wer in beiden Dateien steht, ist danach doppelt da. Willst du das vermeiden, nimm stattdessen „Vergleichen“.</p>`, senden: () => true });
       if (!ja) return;
       let n;
       mitRueckweg("Der zweite Stammbaum ist eingefügt.", () => { n = uebernehmen(z.baum, zweiter); });
       reiterWaehlen("weiter");
       melden(`${mehrzahl(n, "Person", "Personen")} eingefügt. Mögliche Doppelungen stehen weiter unten auf dieser Seite.`);
-    } catch (fehler) {
-      await fragen({ titel: "Datei nicht eingefügt", knopf: "Verstanden", inhalt: `<p>${esc(fehler.message)}</p>` });
-    } finally { zweiter?.schliessen(); }
+    } catch (fehler) { melden(fehler.message); } finally { zweiter.schliessen(); }
   });
-  wahl.click();
+}
+
+/** Fragt bei verschlüsselten Dateien nach dem Passwort. Liefert null, wenn abgebrochen wurde. */
+async function entsperren(bytes) {
+  if (!istTresor(bytes)) return bytes;
+  return fragen({
+    titel: "Diese Datei ist mit einem Passwort geschützt", knopf: "Öffnen",
+    inhalt: '<label class="sb-feld">Passwort<input name="passwort" type="password" autocomplete="off" autofocus></label>',
+    senden: (w) => aufschliessen(bytes, w.passwort)
+  });
+}
+
+async function tresorErstellen() {
+  const aus = await fragen({
+    titel: "Kopie mit Passwort erstellen", knopf: "Kopie erstellen",
+    inhalt: `<p>Ohne das Passwort lässt sich die Kopie nicht mehr öffnen, und niemand kann es zurücksetzen. Schreib es dir auf. Deine normale Datei bleibt, wie sie ist.</p>
+      <label class="sb-feld">Passwort, mindestens 10 Zeichen<input name="a" type="password" autocomplete="new-password" autofocus></label><label class="sb-feld">Noch einmal<input name="b" type="password" autocomplete="new-password"></label>`,
+    senden: (w) => { if (w.a.length < 10) throw new Error("Nimm mindestens 10 Zeichen, zum Beispiel drei zufällige Wörter."); if (w.a !== w.b) throw new Error("Die beiden Eingaben sind verschieden."); return abschliessen(z.baum.bytes(), w.a); }
+  });
+  if (!aus) return;
+  herunterladen(aus, z.name.replace(/\.[^.]+$/, "") + ".stammbaum", "application/octet-stream");
+  melden("Verschlüsselte Kopie erstellt. Öffnen kannst du sie hier wie jede andere Datei.");
 }
 
 const personenzeilen = (ids) => alsCsv(["Nr.", "Vorname", "Geburtsname", "Ehename", "Geburt", "Geburtsort", "Tod", "Todesort", "Beruf"], ids.map(person).map((p) => [p.id, p.vorname, p.nachname, p.ehename, p.geburt_datum, p.geburt_ort, p.tod_datum, p.tod_ort, p.beruf]));
@@ -1848,13 +1935,20 @@ Object.assign(hilfen, {
 });
 const pult = lesepult(hilfen);
 const archiv = fassungen(hilfen);
+Object.assign(hilfen, {
+  karten: werk.karten, pdfLaden,
+  eigeneDatei: async (pfad) => { const a = await fetch(new URL(pfad, import.meta.url)); if (!a.ok) throw new Error("Eine Schriftdatei konnte nicht geladen werden."); return a.arrayBuffer(); }
+});
+Object.assign(hilfen, { zweiteDatei, kopieren: async (schutz) => exportkopie(await sqlBereit(), z.baum, { lebendeSchuetzen: schutz }) });
+const erzaehler = erzaehlen(hilfen);
+const vergleicher = abgleich(hilfen);
 
 const AKTIONEN = {
   bearbeiten: () => { z.bearbeiten = true; zeigeBlatt(); $("#blatt input")?.focus({ preventScroll: true }); },
   fertig: () => { document.activeElement?.blur?.(); z.bearbeiten = false; zeigeBlatt(); },
   zurueckblaettern: () => blaettern(-1), vorblaettern: () => blaettern(1),
   merken: () => { const l = lesezeichen(); z.baum.setInfo("lesezeichen", JSON.stringify(l.includes(z.gewaehlt) ? l.filter((id) => id !== z.gewaehlt) : [...l, z.gewaehlt])); geaendert({ blatt: true }); },
-  fassungen: () => archiv.zeigen(), online: () => werk.onlineSuchen(), "bericht-person": () => werk.berichtErstellen(),
+  tresor: tresorErstellen, fassungen: () => archiv.zeigen(), online: () => werk.onlineSuchen(), "bericht-person": () => werk.berichtErstellen(),
   "thema-system": () => { themaSetzen(null); merken("stammbaum-thema", ""); },
   "immer-bearbeiten": () => { const an = !immerBearbeiten(); merken("stammbaum-bearbeiten", an ? "immer" : ""); z.bearbeiten = an; zeigeBlatt(); melden(an ? "Personen öffnen sich jetzt immer zum Bearbeiten." : "Personen öffnen sich jetzt in der Leseansicht."); },
   rueckgaengig: () => zurueckOderVor("rueckgaengig"), wiederholen: () => zurueckOderVor("wiederholen"), thema: themaWechseln,
@@ -1928,6 +2022,7 @@ app.addEventListener("click", (ereignis) => {
   if (d.assi || d.beispielfrage) { if (ziel.closest("#treffer")) sucheSchliessen(); }
   if (helfer.klick(d)) return;
   if (pult.klick(d, ziel)) return;
+  if (erzaehler.klick(d) || vergleicher.klick(d)) return;
   if (d.tun) AKTIONEN[d.tun]();
   else if (d.format) textwerkzeug(d.format);
   else if (d.biographie) biographieSchreiben(Number(d.biographie));
@@ -1979,7 +2074,7 @@ app.addEventListener("click", (ereignis) => {
 app.addEventListener("change", (ereignis) => {
   const feld = ereignis.target;
   const d = feld.dataset;
-  if (helfer.geaendertesFeld(feld)) return;
+  if (helfer.geaendertesFeld(feld) || erzaehler.geaendertesFeld(feld)) return;
   if (d.aussehen) {
     z[d.aussehen] = feld.value;
     z.baum.setInfo("aussehen", JSON.stringify({ stil: z.stil, linien: z.linien, farben: z.farben }));
@@ -2022,6 +2117,8 @@ app.addEventListener("change", (ereignis) => {
 });
 
 app.addEventListener("submit", (ereignis) => {
+  if (["webseite", "quiz"].includes(ereignis.target.dataset.form)) { ereignis.preventDefault(); erzaehler.absenden(ereignis.target); return; }
+  if (ereignis.target.dataset.form === "abgleich") { ereignis.preventDefault(); vergleicher.absenden(ereignis.target); return; }
   if (["frage-stellen", "eintrag"].includes(ereignis.target.dataset.form)) { ereignis.preventDefault(); helfer.absenden(ereignis.target); return; }
   if (ereignis.target.dataset.form === "beteiligen") {
     ereignis.preventDefault();
@@ -2044,6 +2141,7 @@ app.addEventListener("submit", (ereignis) => {
 });
 
 app.addEventListener("input", (ereignis) => {
+  if (erzaehler.eingabe(ereignis.target)) return;
   if (z.baum && (werk.eingabe(ereignis.target) || pult.eingabe(ereignis.target))) return;
   if (ereignis.target.id === "artikeltext") { vorschau(); clearTimeout(textUhr); textUhr = setTimeout(textMerken, 600); return; }
   if (ereignis.target.id !== "suche") return;
@@ -2285,11 +2383,16 @@ addEventListener("drop", async (e) => {
   const eintrag = e.dataTransfer.items[0];
   const dateien = [...e.dataTransfer.files];
   const datei = dateien[0];
-  if (z.baum && datei && !/\.(sqlite3?|db|ged|gedcom)$/i.test(datei.name)) { if (!dialog.open) anhaengen(dateien); return; }
+  if (z.baum && datei && !/\.(sqlite3?|db|ged|gedcom|stammbaum)$/i.test(datei.name)) { if (!dialog.open) anhaengen(dateien); return; }
   const handle = await eintrag?.getAsFileSystemHandle?.().catch(() => null);
   if (datei && !dialog.open) dateiLaden(datei, handle?.kind === "file" ? handle : null);
 });
 
-addEventListener("beforeunload", (e) => { if (z.offen && !z.probe) e.preventDefault(); });
+addEventListener("beforeunload", (e) => { if ((z.offen && !z.probe) || erzaehler.aufnahme()) e.preventDefault(); });
 
 zeigeStart();
+
+/* ---------- Ohne Internet ---------- */
+
+// Nach dem ersten Besuch liegt das Programm im Browser bereit, etwa für den Lesesaal ohne WLAN.
+if ("serviceWorker" in navigator && isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* geht auch ohne */ }));

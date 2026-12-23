@@ -202,12 +202,14 @@ export const PAPIER = { plakat: "Eine Seite in passender Größe (Plakat)", "a4"
 const MASSE = { a4: [595.28, 841.89], a3: [841.89, 1190.55] };
 const PT = 0.75;
 
+export const pdfLaden = () => Promise.all([skript("pdf-lib.min.js", "PDFLib"), skript("fontkit.umd.min.js", "fontkit")]);
+
 /**
  * Erzeugt ein PDF. Mit `inhalt` (fertiges HTML) oder in der Ahnenliste läuft der Text über A4-Seiten,
  * sonst wird die Darstellung als Plakat, eingepasst oder auf Blätter verteilt.
  */
 export async function alsPdf(baum, z, { stil, papier, titel, meta = {}, inhalt = null }) {
-  await Promise.all([skript("pdf-lib.min.js", "PDFLib"), skript("fontkit.umd.min.js", "fontkit")]);
+  await pdfLaden();
   const { PDFDocument, rgb, degrees } = window.PDFLib;
   const fliesstext = Boolean(inhalt) || z.form === "liste";
   const { plan, element, weg } = await buehne(baum, z, stil, inhalt);
